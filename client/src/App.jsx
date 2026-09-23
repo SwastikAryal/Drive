@@ -3,10 +3,20 @@ import "./App.css";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
+const formatFileSize = (bytes) => {
+  if (bytes === 0) return "0 Bytes";
+
+  const units = ["Bytes", "KB", "MB", "GB"];
+  const index = Math.floor(Math.log(bytes) / Math.log(1024));
+
+  return `${(bytes / Math.pow(1024, index)).toFixed(2)} ${units[index]}`;
+};
+
 function App() {
   const [files, setFiles] = useState([]);
   const [selectedFile, setSelectedFile] = useState(null);
   const [message, setMessage] = useState("");
+  const [uploading, setUploading] = useState(false);
 
   // Get files from backend
   const fetchFiles = async () => {
@@ -36,6 +46,7 @@ function App() {
     const formData = new FormData();
     formData.append("file", selectedFile);
 
+    setUploading(true);
     try {
       const response = await fetch(`${API_URL}/api/upload`, {
         method: "POST",
@@ -59,6 +70,8 @@ function App() {
     } catch (error) {
       console.error("Upload error:", error);
       setMessage("Upload failed.");
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -165,9 +178,10 @@ function App() {
 
             <button
               onClick={handleUpload}
-              className="rounded-lg bg-blue-600 px-5 py-2 font-medium text-white hover:bg-blue-700"
+              disabled={uploading}
+              className="rounded-lg bg-blue-600 px-5 py-2 font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Upload
+              {uploading ? "Uploading..." : "Upload"}
             </button>
           </div>
         </div>
@@ -203,7 +217,7 @@ function App() {
                     </p>
 
                     <p className="text-sm text-gray-500">
-                      {file.size} bytes
+                      {formatFileSize(file.size)}
                     </p>
                   </div>
 
