@@ -34,6 +34,27 @@ const saveUsers = (users) => {
   );
 };
 
+
+// Path to the files.json file
+const filesFilePath = path.join(__dirname, "files.json");
+
+const getFiles = () => {
+  return JSON.parse(fs.readFileSync(filesFilePath, "utf8"));
+};
+
+const saveFiles = (files) => {
+  fs.writeFileSync(
+    filesFilePath,
+    JSON.stringify(files, null, 2)
+  );
+};
+
+const findFileRecord = (fileId) => {
+  const files = getFiles();
+
+  return files.find((file) => file.id === fileId);
+};
+
 // Middleware to authenticate JWT token
 const authenticateToken = (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -88,6 +109,7 @@ app.post("/api/auth/register", async (req, res) => {
       id: Date.now().toString(),
       username,
       password: hashedPassword,
+      role: "user",
     };
 
     users.push(newUser);
@@ -144,6 +166,7 @@ app.post("/api/auth/login", async (req, res) => {
       {
         userId: user.id,
         username: user.username,
+        role: user.role,
       },
       process.env.JWT_SECRET,
       {
@@ -194,81 +217,148 @@ app.get("/api/test-azure", async (req, res) => {
 });
 
 app.post("/api/upload", authenticateToken, upload.single("file"), async (req, res) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({ message: "No file selected" });
-    }
-
-    const blobClient = containerClient.getBlockBlobClient(req.file.originalname);
-
-    const metadata = {
-      description: req.body.description || "",
-      category: req.body.category || "General",
-    };
-
-    await blobClient.uploadData(req.file.buffer, {
-      blobHTTPHeaders: {
-        blobContentType: req.file.mimetype,
-      },
-      metadata,
-    });
-
-    res.json({
-      message: "File uploaded successfully!",
-      fileName: req.file.originalname,
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Upload failed" });
-  }
-});
-
-app.get("/api/files", authenticateToken, async (req, res) => {
-  try {
-    const search = String(req.query.search || "")
-      .toLowerCase()
-      .trim();
-
-    console.log("Search term:", search);
-
-    const files = [];
-
-    for await (const blob of containerClient.listBlobsFlat({
-      includeMetadata: true,
-    })) {
-      const metadata = blob.metadata || {};
-
-      const fileName = blob.name.toLowerCase();
-      const description = String(metadata.description || "").toLowerCase();
-      const category = String(metadata.category || "").toLowerCase();
-
-      const matchesSearch =
-        search === "" ||
-        fileName.includes(search) ||
-        description.includes(search) ||
-        category.includes(search);
-
-      if (!matchesSearch) {
-        continue;
+    try {
+      if (!req.file) {
+        return res.status(400).json({
+          message: "No file selected",
+        });
       }
 
-      files.push({
-        name: blob.name,
-        size: blob.properties.contentLength,
-        lastModified: blob.properties.lastModified,
+      const description = req.body.description || "";
+      const category = req.body.category || "General";
+      const visibility = req.body.visibility || "private";
+
+      const blobName =
+        `users/${req.user.userId}/${req.file.originalname}`;
+
+      const blobClient =
+        containerClient.getBlockBlobClient(blobName);
+
+      const metadata = {
+        description,
+        category,
+      };
+
+      await blobClient.uploadData(req.file.buffer, {
+        blobHTTPHeaders: {
+          blobContentType: req.file.mimetype,
+        },
         metadata,
       });
+
+      const files = getFiles();
+
+      const fileRecord = {
+        id: `file-${Date.now()}-${Math.random()
+          .toString(36)
+          .substring(2, 8)}`,
+
+        ownerId: req.user.userId,
+
+        blobName,
+
+        originalName: req.file.originalname,
+
+        visibility,
+
+        description,
+
+        category,
+
+        contentType: req.file.mimetype,
+
+        size: req.file.size,
+
+        createdAt: new Date().toISOString(),
+      };
+
+      files.push(fileRecord);
+
+      saveFiles(files);
+
+      res.json({
+        message: "File uploaded successfully!",
+        fileName: req.file.originalname,
+        fileId: fileRecord.id,
+        visibility,
+      });
+    } catch (error) {
+      console.error("Upload error:", error.message);
+
+      res.status(500).json({
+        message: "Upload failed",
+      });
     }
-
-    res.json(files);
-  } catch (error) {
-    console.error("Error listing files:", error.message);
-
-    res.status(500).json({
-      message: "Failed to retrieve files",
-    });
   }
-});
+);
+
+app.get("/api/files", authenticateToken, async (req, res) => {
+    try {
+      const search = String(req.query.search || "")
+        .toLowerCase()
+        .trim();
+
+      const files = getFiles();
+
+      let visibleFiles;
+
+      if (req.user.role === "admin") {
+        // Admin can see every file
+        visibleFiles = files;
+      } else {
+        // Normal users can see:
+        // 1. Their own files
+        // 2. Public files
+        visibleFiles = files.filter(
+          (file) =>
+            file.ownerId === req.user.userId ||
+            file.visibility === "public"
+        );
+      }
+
+      // Apply search after authorization filtering
+      const filteredFiles = visibleFiles.filter((file) => {
+        if (!search) {
+          return true;
+        }
+
+        const fileName = file.originalName.toLowerCase();
+        const description = file.description.toLowerCase();
+        const category = file.category.toLowerCase();
+
+        return (
+          fileName.includes(search) ||
+          description.includes(search) ||
+          category.includes(search)
+        );
+      });
+
+      const responseFiles = filteredFiles.map((file) => ({
+        id: file.id,
+        name: file.originalName,
+        size: file.size,
+        lastModified: file.createdAt,
+        metadata: {
+          description: file.description,
+          category: file.category,
+        },
+        visibility: file.visibility,
+        ownerId: file.ownerId,
+      }));
+
+      res.json(responseFiles);
+    } catch (error) {
+      console.error(
+        "Error listing files:",
+        error.message
+      );
+
+      res.status(500).json({
+        message: "Failed to retrieve files",
+      });
+    }
+  }
+);
 
 app.get("/api/files/:name/download", authenticateToken, async (req, res) => {
   try {

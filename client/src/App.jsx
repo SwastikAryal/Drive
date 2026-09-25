@@ -26,6 +26,7 @@ function App() {
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("General");
   const [search, setSearch] = useState("");
+  const [visibility, setVisibility] = useState("private");
 
   // Handle user login
   const handleLogin = (loggedInUsername) => {
@@ -95,6 +96,7 @@ function App() {
     formData.append("file", selectedFile);
     formData.append("description", description);
     formData.append("category", category);
+    formData.append("visibility", visibility);
 
     const xhr = new XMLHttpRequest();
 
@@ -374,6 +376,30 @@ function App() {
                 <option value="Images">Images</option>
                 <option value="Documents">Documents</option>
                 <option value="Other">Other</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="visibility"
+                className="mb-2 block text-sm font-medium text-gray-700"
+              >
+                Visibility
+              </label>
+
+              <select
+                id="visibility"
+                value={visibility}
+                onChange={(event) => setVisibility(event.target.value)}
+                className="w-full rounded-lg border border-gray-300 bg-white p-2.5 text-sm outline-none focus:border-blue-500"
+              >
+                <option value="private">
+                  Private — Only you and administrators
+                </option>
+
+                <option value="public">
+                  Public — Other authenticated users can view
+                </option>
               </select>
             </div>
 
