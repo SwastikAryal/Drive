@@ -18,6 +18,9 @@ function App() {
   const [message, setMessage] = useState("");
   const [uploading, setUploading] = useState(false);
 
+  const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("General");
+
   // Get files from backend
   const fetchFiles = async () => {
     try {
@@ -44,7 +47,10 @@ function App() {
     }
 
     const formData = new FormData();
+
     formData.append("file", selectedFile);
+    formData.append("description", description);
+    formData.append("category", category);
 
     setUploading(true);
     try {
@@ -63,6 +69,8 @@ function App() {
       setMessage("File uploaded successfully!");
 
       setSelectedFile(null);
+      setDescription("");
+      setCategory("General");
 
       document.getElementById("fileInput").value = "";
 
@@ -170,16 +178,71 @@ function App() {
             Select a file to upload it to Azure Blob Storage.
           </p>
 
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <input
-              id="fileInput"
-              type="file"
-              onChange={(event) =>
-                setSelectedFile(event.target.files[0])
-              }
-              className="block w-full rounded-lg border border-gray-300 bg-white p-2 text-sm"
-            />
+          <div className="space-y-4">
+            {/* File Selection */}
+            <div>
+              <label
+                htmlFor="fileInput"
+                className="mb-2 block text-sm font-medium text-gray-700"
+              >
+                Select File
+              </label>
 
+              <input
+                id="fileInput"
+                type="file"
+                onChange={(event) =>
+                  setSelectedFile(event.target.files[0])
+                }
+                className="block w-full rounded-lg border border-gray-300 bg-white p-2 text-sm"
+              />
+            </div>
+
+            {/* Description */}
+            <div>
+              <label
+                htmlFor="description"
+                className="mb-2 block text-sm font-medium text-gray-700"
+              >
+                Description
+              </label>
+
+              <input
+                id="description"
+                type="text"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="Enter a description for this file"
+                className="w-full rounded-lg border border-gray-300 p-2.5 text-sm outline-none focus:border-blue-500"
+              />
+            </div>
+
+            {/* Category */}
+            <div>
+              <label
+                htmlFor="category"
+                className="mb-2 block text-sm font-medium text-gray-700"
+              >
+                Category
+              </label>
+
+              <select
+                id="category"
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+                className="w-full rounded-lg border border-gray-300 bg-white p-2.5 text-sm outline-none focus:border-blue-500"
+              >
+                <option value="General">General</option>
+                <option value="Academic">Academic</option>
+                <option value="Work">Work</option>
+                <option value="Personal">Personal</option>
+                <option value="Images">Images</option>
+                <option value="Documents">Documents</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+
+            {/* Upload Button */}
             <button
               onClick={handleUpload}
               disabled={uploading}
@@ -241,6 +304,18 @@ function App() {
                     <p className="mt-1 text-sm text-gray-500">
                       {formatFileSize(file.size)}
                     </p>
+
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
+                        {file.metadata?.category || "General"}
+                      </span>
+
+                      {file.metadata?.description && (
+                        <span className="text-xs text-gray-500">
+                          {file.metadata.description}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Actions */}

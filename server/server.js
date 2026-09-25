@@ -53,7 +53,17 @@ app.post("/api/upload", upload.single("file"), async (req, res) => {
 
     const blobClient = containerClient.getBlockBlobClient(req.file.originalname);
 
-    await blobClient.uploadData(req.file.buffer);
+    const metadata = {
+      description: req.body.description || "",
+      category: req.body.category || "General",
+    };
+
+    await blobClient.uploadData(req.file.buffer, {
+      blobHTTPHeaders: {
+        blobContentType: req.file.mimetype,
+      },
+      metadata,
+    });
 
     res.json({
       message: "File uploaded successfully!",
@@ -69,11 +79,12 @@ app.get("/api/files", async (req, res) => {
   try {
     const files = [];
 
-    for await (const blob of containerClient.listBlobsFlat()) {
+    for await (const blob of containerClient.listBlobsFlat({includeMetadata: true,})) {
       files.push({
         name: blob.name,
         size: blob.properties.contentLength,
         lastModified: blob.properties.lastModified,
+        metadata: blob.metadata || {},
       });
     }
 
