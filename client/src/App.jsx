@@ -20,11 +20,16 @@ function App() {
 
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("General");
+  const [search, setSearch] = useState("");
 
   // Get files from backend
-  const fetchFiles = async () => {
+  const fetchFiles = async (searchTerm = "") => {
     try {
-      const response = await fetch(`${API_URL}/api/files`);
+      const url = `${API_URL}/api/files?search=${encodeURIComponent(
+        searchTerm
+      )}`;
+
+      const response = await fetch(url);
       const data = await response.json();
 
       setFiles(data);
@@ -38,6 +43,16 @@ function App() {
   useEffect(() => {
     fetchFiles();
   }, []);
+
+  // Search files after user stops typing
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchFiles(search);
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [search]);
+
 
   // Upload file
   const handleUpload = async () => {
@@ -71,6 +86,7 @@ function App() {
       setSelectedFile(null);
       setDescription("");
       setCategory("General");
+      setSearch("");
 
       document.getElementById("fileInput").value = "";
 
@@ -276,6 +292,18 @@ function App() {
             <span className="rounded-full bg-gray-100 px-3 py-1 text-sm font-medium text-gray-600">
               {files.length} {files.length === 1 ? "file" : "files"}
             </span>
+          </div>
+
+          <div className="mb-5">
+            <input
+              type="text"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+              }}
+              placeholder="Search by file name, category or description..."
+              className="w-full rounded-lg border border-gray-300 p-3 text-sm outline-none focus:border-blue-500"
+            />
           </div>
 
           {files.length === 0 ? (

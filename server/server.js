@@ -77,14 +77,38 @@ app.post("/api/upload", upload.single("file"), async (req, res) => {
 
 app.get("/api/files", async (req, res) => {
   try {
+    const search = String(req.query.search || "")
+      .toLowerCase()
+      .trim();
+
+    console.log("Search term:", search);
+
     const files = [];
 
-    for await (const blob of containerClient.listBlobsFlat({includeMetadata: true,})) {
+    for await (const blob of containerClient.listBlobsFlat({
+      includeMetadata: true,
+    })) {
+      const metadata = blob.metadata || {};
+
+      const fileName = blob.name.toLowerCase();
+      const description = String(metadata.description || "").toLowerCase();
+      const category = String(metadata.category || "").toLowerCase();
+
+      const matchesSearch =
+        search === "" ||
+        fileName.includes(search) ||
+        description.includes(search) ||
+        category.includes(search);
+
+      if (!matchesSearch) {
+        continue;
+      }
+
       files.push({
         name: blob.name,
         size: blob.properties.contentLength,
         lastModified: blob.properties.lastModified,
-        metadata: blob.metadata || {},
+        metadata,
       });
     }
 
