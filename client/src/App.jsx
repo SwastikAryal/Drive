@@ -17,6 +17,7 @@ function App() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [message, setMessage] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
 
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("General");
@@ -55,7 +56,7 @@ function App() {
 
 
   // Upload file
-  const handleUpload = async () => {
+  const handleUpload = () => {
     if (!selectedFile) {
       setMessage("Please select a file first.");
       return;
@@ -67,36 +68,59 @@ function App() {
     formData.append("description", description);
     formData.append("category", category);
 
+    const xhr = new XMLHttpRequest();
+
     setUploading(true);
-    try {
-      const response = await fetch(`${API_URL}/api/upload`, {
-        method: "POST",
-        body: formData,
-      });
+    setUploadProgress(0);
+    setMessage("");
 
-      const data = await response.json();
+    xhr.open("POST", `${API_URL}/api/upload`);
 
-      if (!response.ok) {
-        setMessage(data.message || "Upload failed.");
-        return;
+    xhr.upload.addEventListener("progress", (event) => {
+      if (event.lengthComputable) {
+        const progress = Math.round(
+          (event.loaded / event.total) * 100
+        );
+
+        setUploadProgress(progress);
       }
+    });
 
-      setMessage("File uploaded successfully!");
+    xhr.addEventListener("load", () => {
+      try {
+        const data = JSON.parse(xhr.responseText);
 
-      setSelectedFile(null);
-      setDescription("");
-      setCategory("General");
-      setSearch("");
+        if (xhr.status < 200 || xhr.status >= 300) {
+          setMessage(data.message || "Upload failed.");
+          return;
+        }
 
-      document.getElementById("fileInput").value = "";
+        setMessage("File uploaded successfully!");
 
-      fetchFiles();
-    } catch (error) {
-      console.error("Upload error:", error);
+        setSelectedFile(null);
+        setDescription("");
+        setCategory("General");
+        setSearch("");
+        setUploadProgress(100);
+
+        document.getElementById("fileInput").value = "";
+
+        fetchFiles();
+      } catch (error) {
+        console.error("Upload response error:", error);
+        setMessage("Upload failed.");
+      } finally {
+        setUploading(false);
+      }
+    });
+
+    xhr.addEventListener("error", () => {
       setMessage("Upload failed.");
-    } finally {
       setUploading(false);
-    }
+      setUploadProgress(0);
+    });
+
+    xhr.send(formData);
   };
 
   // Download file
@@ -266,6 +290,23 @@ function App() {
             >
               {uploading ? "Uploading..." : "Upload"}
             </button>
+            
+            {/* Upload Progress */}
+            {uploading && (
+              <div className="mt-4">
+                <div className="mb-2 flex justify-between text-sm text-gray-600">
+                  <span>Uploading...</span>
+                  <span>{uploadProgress}%</span>
+                </div>
+
+                <div className="h-2 w-full overflow-hidden rounded-full bg-gray-200">
+                  <div
+                    className="h-full rounded-full bg-blue-600 transition-all duration-200"
+                    style={{ width: `${uploadProgress}%` }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
