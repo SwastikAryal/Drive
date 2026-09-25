@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Login from "./Login";
 import "./App.css";
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -16,6 +17,9 @@ function App() {
   const [files, setFiles] = useState([]);
   const [selectedFile, setSelectedFile] = useState(null);
   const [message, setMessage] = useState("");
+
+  const [username, setUsername] = useState(localStorage.getItem("username"));
+
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
@@ -23,15 +27,39 @@ function App() {
   const [category, setCategory] = useState("General");
   const [search, setSearch] = useState("");
 
+  // Handle user login
+  const handleLogin = (loggedInUsername) => {
+    setUsername(loggedInUsername);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("username");
+
+    setUsername(null);
+  };
+
   // Get files from backend
   const fetchFiles = async (searchTerm = "") => {
     try {
+      const token = localStorage.getItem("token");
+
       const url = `${API_URL}/api/files?search=${encodeURIComponent(
         searchTerm
       )}`;
 
-      const response = await fetch(url);
+      const response = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
       const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.message || "Could not load files.");
+        return;
+      }
 
       setFiles(data);
     } catch (error) {
@@ -75,6 +103,13 @@ function App() {
     setMessage("");
 
     xhr.open("POST", `${API_URL}/api/upload`);
+
+    const token = localStorage.getItem("token");
+
+    xhr.setRequestHeader(
+      "Authorization",
+      `Bearer ${token}`
+    );
 
     xhr.upload.addEventListener("progress", (event) => {
       if (event.lengthComputable) {
@@ -124,11 +159,42 @@ function App() {
   };
 
   // Download file
-  const handleDownload = (fileName) => {
-    window.open(
-      `${API_URL}/api/files/${encodeURIComponent(fileName)}/download`,
-      "_blank"
-    );
+  const handleDownload = async (fileName) => {
+    try {
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(
+        `${API_URL}/api/files/${encodeURIComponent(fileName)}/download`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        const data = await response.json();
+        setMessage(data.message || "Download failed.");
+        return;
+      }
+
+      const blob = await response.blob();
+
+      const url = window.URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error("Download error:", error);
+      setMessage("Download failed.");
+    }
   };
 
   // Delete file
@@ -142,10 +208,15 @@ function App() {
     }
 
     try {
+      const token = localStorage.getItem("token");
+
       const response = await fetch(
         `${API_URL}/api/files/${encodeURIComponent(fileName)}`,
         {
           method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         }
       );
 
@@ -168,10 +239,15 @@ function App() {
   // Generate temporary sharing link
   const handleShare = async (fileName) => {
     try {
+      const token = localStorage.getItem("token");
+
       const response = await fetch(
         `${API_URL}/api/files/${encodeURIComponent(fileName)}/share`,
         {
           method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         }
       );
 
@@ -193,19 +269,38 @@ function App() {
     }
   };
 
+  if (!username) {
+    return <Login onLogin={handleLogin} />;
+  }
+
   return (
     <div className="min-h-screen bg-gray-100 px-4 py-8 sm:px-6">
       <div className="mx-auto max-w-5xl">
 
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold tracking-tight text-gray-900">
-            Cloud File Manager
-          </h1>
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight text-gray-900">
+              Cloud File Manager
+            </h1>
 
-          <p className="mt-2 text-gray-600">
-            Securely upload, manage, download and share your files.
-          </p>
+            <p className="mt-2 text-gray-600">
+              Securely upload, manage, download and share your files.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-gray-600">
+              Logged in as <strong>{username}</strong>
+            </span>
+
+            <button
+              onClick={handleLogout}
+              className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+            >
+              Logout
+            </button>
+          </div>
         </div>
 
         {/* Upload Card */}
@@ -290,7 +385,7 @@ function App() {
             >
               {uploading ? "Uploading..." : "Upload"}
             </button>
-            
+
             {/* Upload Progress */}
             {uploading && (
               <div className="mt-4">

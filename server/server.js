@@ -3,6 +3,10 @@ require("dotenv").config();
 const express = require("express");
 const multer = require("multer");
 const cors = require("cors");
+const fs = require("fs");
+const path = require("path");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
 const {
   containerClient,
   accountName,
@@ -16,8 +20,152 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// Path to the users.json file
+const usersFilePath = path.join(__dirname, "users.json");
+
+const getUsers = () => {
+  return JSON.parse(fs.readFileSync(usersFilePath, "utf8"));
+};
+
+const saveUsers = (users) => {
+  fs.writeFileSync(
+    usersFilePath,
+    JSON.stringify(users, null, 2)
+  );
+};
+
+// Middleware to authenticate JWT token
+const authenticateToken = (req, res, next) => {
+  const authHeader = req.headers.authorization;
+
+  const token = authHeader && authHeader.split(" ")[1];
+
+  if (!token) {
+    return res.status(401).json({
+      message: "Authentication required",
+    });
+  }
+
+  jwt.verify(token, process.env.JWT_SECRET, (error, user) => {
+    if (error) {
+      return res.status(403).json({
+        message: "Invalid or expired token",
+      });
+    }
+
+    req.user = user;
+
+    next();
+  });
+};
+
+//Register API
+app.post("/api/auth/register", async (req, res) => {
+  try {
+    const { username, password } = req.body;
+
+    if (!username || !password) {
+      return res.status(400).json({
+        message: "Username and password are required",
+      });
+    }
+
+    const users = getUsers();
+
+    const existingUser = users.find(
+      (user) => user.username === username
+    );
+
+    if (existingUser) {
+      return res.status(409).json({
+        message: "Username already exists",
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    const newUser = {
+      id: Date.now().toString(),
+      username,
+      password: hashedPassword,
+    };
+
+    users.push(newUser);
+
+    saveUsers(users);
+
+    res.status(201).json({
+      message: "User registered successfully",
+    });
+  } catch (error) {
+    console.error("Registration error:", error.message);
+
+    res.status(500).json({
+      message: "Registration failed",
+    });
+  }
+});
+
+//Login API
+app.post("/api/auth/login", async (req, res) => {
+  try {
+    const { username, password } = req.body;
+
+    if (!username || !password) {
+      return res.status(400).json({
+        message: "Username and password are required",
+      });
+    }
+
+    const users = getUsers();
+
+    const user = users.find(
+      (user) => user.username === username
+    );
+
+    if (!user) {
+      return res.status(401).json({
+        message: "Invalid username or password",
+      });
+    }
+
+    const passwordMatch = await bcrypt.compare(
+      password,
+      user.password
+    );
+
+    if (!passwordMatch) {
+      return res.status(401).json({
+        message: "Invalid username or password",
+      });
+    }
+
+    const token = jwt.sign(
+      {
+        userId: user.id,
+        username: user.username,
+      },
+      process.env.JWT_SECRET,
+      {
+        expiresIn: "2h",
+      }
+    );
+
+    res.json({
+      message: "Login successful",
+      token,
+      username: user.username,
+    });
+  } catch (error) {
+    console.error("Login error:", error.message);
+
+    res.status(500).json({
+      message: "Login failed",
+    });
+  }
+});
+
 const PORT = process.env.PORT || 5000;
-app.use(express.json());
 
 const storage = multer.memoryStorage();
 const upload = multer({ storage });
@@ -45,7 +193,7 @@ app.get("/api/test-azure", async (req, res) => {
   }
 });
 
-app.post("/api/upload", upload.single("file"), async (req, res) => {
+app.post("/api/upload", authenticateToken, upload.single("file"), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ message: "No file selected" });
@@ -75,7 +223,7 @@ app.post("/api/upload", upload.single("file"), async (req, res) => {
   }
 });
 
-app.get("/api/files", async (req, res) => {
+app.get("/api/files", authenticateToken, async (req, res) => {
   try {
     const search = String(req.query.search || "")
       .toLowerCase()
@@ -122,7 +270,7 @@ app.get("/api/files", async (req, res) => {
   }
 });
 
-app.get("/api/files/:name/download", async (req, res) => {
+app.get("/api/files/:name/download", authenticateToken, async (req, res) => {
   try {
     const fileName = req.params.name;
 
@@ -158,7 +306,7 @@ app.get("/api/files/:name/download", async (req, res) => {
   }
 });
 
-app.delete("/api/files/:name", async (req, res) => {
+app.delete("/api/files/:name", authenticateToken, async (req, res) => {
   try {
     const fileName = req.params.name;
 
@@ -185,7 +333,7 @@ app.delete("/api/files/:name", async (req, res) => {
   }
 });
 
-app.post("/api/files/:name/share", async (req, res) => {
+app.post("/api/files/:name/share", authenticateToken, async (req, res) => {
   try {
     const fileName = req.params.name;
 
