@@ -217,160 +217,181 @@ app.get("/api/test-azure", async (req, res) => {
 });
 
 app.post("/api/upload", authenticateToken, upload.single("file"), async (req, res) => {
-    try {
-      if (!req.file) {
-        return res.status(400).json({
-          message: "No file selected",
-        });
-      }
-
-      const description = req.body.description || "";
-      const category = req.body.category || "General";
-      const visibility = req.body.visibility || "private";
-
-      const blobName =
-        `users/${req.user.userId}/${req.file.originalname}`;
-
-      const blobClient =
-        containerClient.getBlockBlobClient(blobName);
-
-      const metadata = {
-        description,
-        category,
-      };
-
-      await blobClient.uploadData(req.file.buffer, {
-        blobHTTPHeaders: {
-          blobContentType: req.file.mimetype,
-        },
-        metadata,
-      });
-
-      const files = getFiles();
-
-      const fileRecord = {
-        id: `file-${Date.now()}-${Math.random()
-          .toString(36)
-          .substring(2, 8)}`,
-
-        ownerId: req.user.userId,
-
-        blobName,
-
-        originalName: req.file.originalname,
-
-        visibility,
-
-        description,
-
-        category,
-
-        contentType: req.file.mimetype,
-
-        size: req.file.size,
-
-        createdAt: new Date().toISOString(),
-      };
-
-      files.push(fileRecord);
-
-      saveFiles(files);
-
-      res.json({
-        message: "File uploaded successfully!",
-        fileName: req.file.originalname,
-        fileId: fileRecord.id,
-        visibility,
-      });
-    } catch (error) {
-      console.error("Upload error:", error.message);
-
-      res.status(500).json({
-        message: "Upload failed",
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        message: "No file selected",
       });
     }
+
+    const description = req.body.description || "";
+    const category = req.body.category || "General";
+    const visibility = req.body.visibility || "private";
+
+    const fileId = `file-${Date.now()}-${Math.random()
+      .toString(36)
+      .substring(2, 8)}`;
+
+    const blobName =
+      `users/${req.user.userId}/${fileId}-${req.file.originalname}`;
+
+    const blobClient =
+      containerClient.getBlockBlobClient(blobName);
+
+    const metadata = {
+      description,
+      category,
+    };
+
+    await blobClient.uploadData(req.file.buffer, {
+      blobHTTPHeaders: {
+        blobContentType: req.file.mimetype,
+      },
+      metadata,
+    });
+
+    const files = getFiles();
+
+    const fileRecord = {
+      id: fileId,
+
+      ownerId: req.user.userId,
+
+      blobName,
+
+      originalName: req.file.originalname,
+
+      visibility,
+
+      description,
+
+      category,
+
+      contentType: req.file.mimetype,
+
+      size: req.file.size,
+
+      createdAt: new Date().toISOString(),
+    };
+
+    files.push(fileRecord);
+
+    saveFiles(files);
+
+    res.json({
+      message: "File uploaded successfully!",
+      fileName: req.file.originalname,
+      fileId: fileRecord.id,
+      visibility,
+    });
+  } catch (error) {
+    console.error("Upload error:", error.message);
+
+    res.status(500).json({
+      message: "Upload failed",
+    });
   }
+}
 );
 
 app.get("/api/files", authenticateToken, async (req, res) => {
-    try {
-      const search = String(req.query.search || "")
-        .toLowerCase()
-        .trim();
+  try {
+    const search = String(req.query.search || "")
+      .toLowerCase()
+      .trim();
 
-      const files = getFiles();
+    const files = getFiles();
 
-      let visibleFiles;
+    let visibleFiles;
 
-      if (req.user.role === "admin") {
-        // Admin can see every file
-        visibleFiles = files;
-      } else {
-        // Normal users can see:
-        // 1. Their own files
-        // 2. Public files
-        visibleFiles = files.filter(
-          (file) =>
-            file.ownerId === req.user.userId ||
-            file.visibility === "public"
-        );
+    if (req.user.role === "admin") {
+      // Admin can see every file
+      visibleFiles = files;
+    } else {
+      // Normal users can see:
+      // 1. Their own files
+      // 2. Public files
+      visibleFiles = files.filter(
+        (file) =>
+          file.ownerId === req.user.userId ||
+          file.visibility === "public"
+      );
+    }
+
+    // Apply search after authorization filtering
+    const filteredFiles = visibleFiles.filter((file) => {
+      if (!search) {
+        return true;
       }
 
-      // Apply search after authorization filtering
-      const filteredFiles = visibleFiles.filter((file) => {
-        if (!search) {
-          return true;
-        }
+      const fileName = file.originalName.toLowerCase();
+      const description = file.description.toLowerCase();
+      const category = file.category.toLowerCase();
 
-        const fileName = file.originalName.toLowerCase();
-        const description = file.description.toLowerCase();
-        const category = file.category.toLowerCase();
-
-        return (
-          fileName.includes(search) ||
-          description.includes(search) ||
-          category.includes(search)
-        );
-      });
-
-      const responseFiles = filteredFiles.map((file) => ({
-        id: file.id,
-        name: file.originalName,
-        size: file.size,
-        lastModified: file.createdAt,
-        metadata: {
-          description: file.description,
-          category: file.category,
-        },
-        visibility: file.visibility,
-        ownerId: file.ownerId,
-      }));
-
-      res.json(responseFiles);
-    } catch (error) {
-      console.error(
-        "Error listing files:",
-        error.message
+      return (
+        fileName.includes(search) ||
+        description.includes(search) ||
+        category.includes(search)
       );
+    });
 
-      res.status(500).json({
-        message: "Failed to retrieve files",
-      });
-    }
+    const responseFiles = filteredFiles.map((file) => ({
+      id: file.id,
+      name: file.originalName,
+      size: file.size,
+      lastModified: file.createdAt,
+      metadata: {
+        description: file.description,
+        category: file.category,
+      },
+      visibility: file.visibility,
+      ownerId: file.ownerId,
+    }));
+
+    res.json(responseFiles);
+  } catch (error) {
+    console.error(
+      "Error listing files:",
+      error.message
+    );
+
+    res.status(500).json({
+      message: "Failed to retrieve files",
+    });
   }
+}
 );
 
-app.get("/api/files/:name/download", authenticateToken, async (req, res) => {
+app.get("/api/files/:id/download", authenticateToken, async (req, res) => {
   try {
-    const fileName = req.params.name;
+    const file = findFileRecord(req.params.id);
 
-    const blobClient = containerClient.getBlobClient(fileName);
+    if (!file) {
+      return res.status(404).json({
+        message: "File not found",
+      });
+    }
+
+    const isOwner = file.ownerId === req.user.userId;
+    const isAdmin = req.user.role === "admin";
+    const isPublic = file.visibility === "public";
+
+    // Owner, admin, or public file can be downloaded
+    if (!isOwner && !isAdmin && !isPublic) {
+      return res.status(403).json({
+        message: "You do not have permission to download this file",
+      });
+    }
+
+    const blobClient = containerClient.getBlobClient(
+      file.blobName
+    );
 
     const exists = await blobClient.exists();
 
     if (!exists) {
       return res.status(404).json({
-        message: "File not found",
+        message: "File not found in Azure Storage",
       });
     }
 
@@ -378,98 +399,171 @@ app.get("/api/files/:name/download", authenticateToken, async (req, res) => {
 
     res.setHeader(
       "Content-Type",
-      downloadResponse.contentType || "application/octet-stream"
+      downloadResponse.contentType ||
+      file.contentType ||
+      "application/octet-stream"
     );
 
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="${fileName}"`
+      `attachment; filename="${file.originalName}"`
     );
 
     downloadResponse.readableStreamBody.pipe(res);
   } catch (error) {
-    console.error("Download error:", error.message);
+    console.error(
+      "Download error:",
+      error.message
+    );
 
     res.status(500).json({
       message: "Download failed",
     });
   }
-});
+}
+);
 
-app.delete("/api/files/:name", authenticateToken, async (req, res) => {
+app.delete("/api/files/:id", authenticateToken, async (req, res) => {
   try {
-    const fileName = req.params.name;
+    const file = findFileRecord(req.params.id);
 
-    const blobClient = containerClient.getBlobClient(fileName);
+    if (!file) {
+      return res.status(404).json({
+        message: "File not found",
+      });
+    }
+
+    const isOwner = file.ownerId === req.user.userId;
+    const isAdmin = req.user.role === "admin";
+
+    // Only owner or admin can delete
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({
+        message: "You do not have permission to delete this file",
+      });
+    }
+
+    const blobClient = containerClient.getBlobClient(
+      file.blobName
+    );
 
     const deleted = await blobClient.deleteIfExists();
 
     if (!deleted) {
       return res.status(404).json({
-        message: "File not found",
+        message: "File not found in Azure Storage",
       });
     }
 
+    const files = getFiles();
+
+    const updatedFiles = files.filter(
+      (item) => item.id !== file.id
+    );
+
+    saveFiles(updatedFiles);
+
     res.json({
       message: "File deleted successfully!",
-      fileName,
+      fileName: file.originalName,
     });
   } catch (error) {
-    console.error("Delete error:", error.message);
+    console.error(
+      "Delete error:",
+      error.message
+    );
 
     res.status(500).json({
       message: "Delete failed",
     });
   }
-});
+}
+);
 
-app.post("/api/files/:name/share", authenticateToken, async (req, res) => {
+app.post("/api/files/:id/share", authenticateToken, async (req, res) => {
   try {
-    const fileName = req.params.name;
+    const file = findFileRecord(req.params.id);
 
-    const blobClient = containerClient.getBlobClient(fileName);
-
-    const exists = await blobClient.exists();
-
-    if (!exists) {
+    if (!file) {
       return res.status(404).json({
         message: "File not found",
       });
     }
 
+    const isOwner = file.ownerId === req.user.userId;
+    const isAdmin = req.user.role === "admin";
+
+    // Only owner or admin can generate a share link
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({
+        message: "You do not have permission to share this file",
+      });
+    }
+
+    const blobClient = containerClient.getBlobClient(
+      file.blobName
+    );
+
+    const exists = await blobClient.exists();
+
+    if (!exists) {
+      return res.status(404).json({
+        message: "File not found in Azure Storage",
+      });
+    }
+
     const startsOn = new Date();
+
     const expiresOn = new Date(
       startsOn.getTime() + 15 * 60 * 1000
     );
 
-    const sasToken = generateBlobSASQueryParameters(
-      {
-        containerName: process.env.AZURE_STORAGE_CONTAINER_NAME,
-        blobName: fileName,
-        permissions: BlobSASPermissions.parse("r"),
-        startsOn,
-        expiresOn,
-      },
-      sharedKeyCredential
-    ).toString();
+    const sasToken =
+      generateBlobSASQueryParameters(
+        {
+          containerName:
+            process.env.AZURE_STORAGE_CONTAINER_NAME,
+
+          blobName: file.blobName,
+
+          permissions:
+            BlobSASPermissions.parse("r"),
+
+          startsOn,
+          expiresOn,
+        },
+        sharedKeyCredential
+      ).toString();
 
     const shareUrl =
-      `https://${accountName}.blob.core.windows.net/` +
-      `${process.env.AZURE_STORAGE_CONTAINER_NAME}/` +
-      `${encodeURIComponent(fileName)}?${sasToken}`;
+      `${blobClient.url}?${sasToken}`;
 
     res.json({
-      message: "Temporary sharing link generated!",
-      expiresAt: expiresOn,
+      message:
+        "Temporary sharing link generated!",
+
       url: shareUrl,
+
+      expiresAt: expiresOn,
     });
   } catch (error) {
-    console.error("Share error:", error.message);
+    console.error(
+      "Share error:",
+      error.message
+    );
 
     res.status(500).json({
       message: "Failed to generate sharing link",
     });
   }
+}
+);
+
+app.get("/api/health", (req, res) => {
+  res.json({
+    status: "ok",
+    message: "Backend is running",
+  });
 });
 
 app.listen(PORT, () => {

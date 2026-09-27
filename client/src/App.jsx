@@ -161,12 +161,12 @@ function App() {
   };
 
   // Download file
-  const handleDownload = async (fileName) => {
+  const handleDownload = async (fileId, fileName) => {
     try {
       const token = localStorage.getItem("token");
 
       const response = await fetch(
-        `${API_URL}/api/files/${encodeURIComponent(fileName)}/download`,
+        `${API_URL}/api/files/${fileId}/download`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -174,9 +174,12 @@ function App() {
         }
       );
 
+      const data = await response.json().catch(() => null);
+
       if (!response.ok) {
-        const data = await response.json();
-        setMessage(data.message || "Download failed.");
+        setMessage(
+          data?.message || "Download failed."
+        );
         return;
       }
 
@@ -185,27 +188,27 @@ function App() {
       const url = window.URL.createObjectURL(blob);
 
       const link = document.createElement("a");
+
       link.href = url;
       link.download = fileName;
 
       document.body.appendChild(link);
+
       link.click();
+
       link.remove();
 
       window.URL.revokeObjectURL(url);
     } catch (error) {
       console.error("Download error:", error);
+
       setMessage("Download failed.");
     }
   };
 
   // Delete file
-  const handleDelete = async (fileName) => {
-    const confirmed = window.confirm(
-      `Are you sure you want to delete "${fileName}"?`
-    );
-
-    if (!confirmed) {
+  const handleDelete = async (fileId) => {
+    if (!window.confirm("Are you sure you want to delete this file?")) {
       return;
     }
 
@@ -213,7 +216,7 @@ function App() {
       const token = localStorage.getItem("token");
 
       const response = await fetch(
-        `${API_URL}/api/files/${encodeURIComponent(fileName)}`,
+        `${API_URL}/api/files/${fileId}`,
         {
           method: "DELETE",
           headers: {
@@ -225,26 +228,29 @@ function App() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.message || "Delete failed.");
+        setMessage(
+          data.message || "Delete failed."
+        );
         return;
       }
 
-      setMessage("File deleted successfully!");
+      setMessage(data.message);
 
-      fetchFiles();
+      fetchFiles(search);
     } catch (error) {
       console.error("Delete error:", error);
+
       setMessage("Delete failed.");
     }
   };
 
   // Generate temporary sharing link
-  const handleShare = async (fileName) => {
+  const handleShare = async (fileId) => {
     try {
       const token = localStorage.getItem("token");
 
       const response = await fetch(
-        `${API_URL}/api/files/${encodeURIComponent(fileName)}/share`,
+        `${API_URL}/api/files/${fileId}/share`,
         {
           method: "POST",
           headers: {
@@ -256,18 +262,21 @@ function App() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.message || "Could not generate link.");
+        setMessage(
+          data.message || "Could not create share link."
+        );
         return;
       }
 
       await navigator.clipboard.writeText(data.url);
 
       setMessage(
-        "Temporary sharing link copied to clipboard! Link expires in 15 minutes."
+        "Temporary share link copied! It expires in 15 minutes."
       );
     } catch (error) {
       console.error("Share error:", error);
-      setMessage("Could not generate sharing link.");
+
+      setMessage("Could not create share link.");
     }
   };
 
@@ -500,6 +509,17 @@ function App() {
                         {file.metadata?.category || "General"}
                       </span>
 
+                      <span
+                        className={`rounded-full px-2 py-1 text-xs font-medium ${file.visibility === "public"
+                            ? "bg-green-100 text-green-700"
+                            : "bg-gray-100 text-gray-700"
+                          }`}
+                      >
+                        {file.visibility === "public"
+                          ? "Public"
+                          : "Private"}
+                      </span>
+
                       {file.metadata?.description && (
                         <span className="text-xs text-gray-500">
                           {file.metadata.description}
@@ -511,21 +531,21 @@ function App() {
                   {/* Actions */}
                   <div className="flex flex-wrap gap-2">
                     <button
-                      onClick={() => handleDownload(file.name)}
+                      onClick={() => handleDownload(file.id, file.name)}
                       className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
                     >
                       Download
                     </button>
 
                     <button
-                      onClick={() => handleShare(file.name)}
+                      onClick={() => handleShare(file.id)}
                       className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
                     >
                       Share
                     </button>
 
                     <button
-                      onClick={() => handleDelete(file.name)}
+                      onClick={() => handleDelete(file.id)}
                       className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-red-700"
                     >
                       Delete
