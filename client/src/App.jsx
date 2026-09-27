@@ -27,6 +27,7 @@ function App() {
   const [category, setCategory] = useState("General");
   const [search, setSearch] = useState("");
   const [visibility, setVisibility] = useState("private");
+  const [tier, setTier] = useState("Hot");
 
   // Handle user login
   const handleLogin = (loggedInUsername) => {
@@ -97,6 +98,7 @@ function App() {
     formData.append("description", description);
     formData.append("category", category);
     formData.append("visibility", visibility);
+    formData.append("tier", tier);
 
     const xhr = new XMLHttpRequest();
 
@@ -137,6 +139,7 @@ function App() {
         setSelectedFile(null);
         setDescription("");
         setCategory("General");
+        setTier("Hot");
         setSearch("");
         setUploadProgress(100);
 
@@ -241,6 +244,51 @@ function App() {
       console.error("Delete error:", error);
 
       setMessage("Delete failed.");
+    }
+  };
+
+  //Change Storage Teir
+  const handleTierChange = async (fileId, newTier) => {
+    try {
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(
+        `${API_URL}/api/files/${fileId}/tier`,
+        {
+          method: "PATCH",
+
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+
+          body: JSON.stringify({
+            tier: newTier,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(
+          data.message || "Could not change storage tier."
+        );
+        return;
+      }
+
+      setMessage(data.message);
+
+      fetchFiles(search);
+    } catch (error) {
+      console.error(
+        "Tier change error:",
+        error
+      );
+
+      setMessage(
+        "Could not change storage tier."
+      );
     }
   };
 
@@ -388,6 +436,7 @@ function App() {
               </select>
             </div>
 
+            {/* Visibility */}
             <div>
               <label
                 htmlFor="visibility"
@@ -408,6 +457,39 @@ function App() {
 
                 <option value="public">
                   Public — Other authenticated users can view
+                </option>
+              </select>
+            </div>
+
+            {/* Tier */}
+            <div>
+              <label
+                htmlFor="tier"
+                className="mb-2 block text-sm font-medium text-gray-700"
+              >
+                Storage Tier
+              </label>
+
+              <select
+                id="tier"
+                value={tier}
+                onChange={(event) => setTier(event.target.value)}
+                className="w-full rounded-lg border border-gray-300 p-3 text-sm outline-none focus:border-blue-500"
+              >
+                <option value="Hot">
+                  Hot — Frequently accessed
+                </option>
+
+                <option value="Cool">
+                  Cool — Infrequently accessed
+                </option>
+
+                <option value="Cold">
+                  Cold — Rarely accessed
+                </option>
+
+                <option value="Archive">
+                  Archive — Long-term storage
                 </option>
               </select>
             </div>
@@ -511,13 +593,17 @@ function App() {
 
                       <span
                         className={`rounded-full px-2 py-1 text-xs font-medium ${file.visibility === "public"
-                            ? "bg-green-100 text-green-700"
-                            : "bg-gray-100 text-gray-700"
+                          ? "bg-green-100 text-green-700"
+                          : "bg-gray-100 text-gray-700"
                           }`}
                       >
                         {file.visibility === "public"
                           ? "Public"
                           : "Private"}
+                      </span>
+
+                      <span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">
+                        {file.tier || "Hot"}
                       </span>
 
                       {file.metadata?.description && (
@@ -529,7 +615,7 @@ function App() {
                   </div>
 
                   {/* Actions */}
-                  <div className="flex flex-wrap gap-2">
+                  <div className="mt-4 flex flex-wrap gap-2">
                     <button
                       onClick={() => handleDownload(file.id, file.name)}
                       className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
@@ -543,6 +629,22 @@ function App() {
                     >
                       Share
                     </button>
+
+                    <select
+                      value={file.tier || "Hot"}
+                      onChange={(event) =>
+                        handleTierChange(
+                          file.id,
+                          event.target.value
+                        )
+                      }
+                      className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                    >
+                      <option value="Hot">Hot</option>
+                      <option value="Cool">Cool</option>
+                      <option value="Cold">Cold</option>
+                      <option value="Archive">Archive</option>
+                    </select>
 
                     <button
                       onClick={() => handleDelete(file.id)}

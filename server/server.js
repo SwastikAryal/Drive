@@ -227,6 +227,7 @@ app.post("/api/upload", authenticateToken, upload.single("file"), async (req, re
     const description = req.body.description || "";
     const category = req.body.category || "General";
     const visibility = req.body.visibility || "private";
+    const tier = req.body.tier || "Hot";
 
     const fileId = `file-${Date.now()}-${Math.random()
       .toString(36)
@@ -248,6 +249,7 @@ app.post("/api/upload", authenticateToken, upload.single("file"), async (req, re
         blobContentType: req.file.mimetype,
       },
       metadata,
+      tier,
     });
 
     const files = getFiles();
@@ -266,6 +268,8 @@ app.post("/api/upload", authenticateToken, upload.single("file"), async (req, re
       description,
 
       category,
+
+      tier,
 
       contentType: req.file.mimetype,
 
@@ -345,6 +349,7 @@ app.get("/api/files", authenticateToken, async (req, res) => {
         category: file.category,
       },
       visibility: file.visibility,
+      tier: file.tier,
       ownerId: file.ownerId,
     }));
 
@@ -421,6 +426,90 @@ app.get("/api/files/:id/download", authenticateToken, async (req, res) => {
     });
   }
 }
+);
+
+app.patch(
+  "/api/files/:id/tier",
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const file = findFileRecord(req.params.id);
+
+      if (!file) {
+        return res.status(404).json({
+          message: "File not found",
+        });
+      }
+
+      const isOwner = file.ownerId === req.user.userId;
+      const isAdmin = req.user.role === "admin";
+
+      if (!isOwner && !isAdmin) {
+        return res.status(403).json({
+          message:
+            "You do not have permission to change this file's storage tier",
+        });
+      }
+
+      const { tier } = req.body;
+
+      const allowedTiers = [
+        "Hot",
+        "Cool",
+        "Cold",
+        "Archive",
+      ];
+
+      if (!allowedTiers.includes(tier)) {
+        return res.status(400).json({
+          message:
+            "Invalid storage tier. Choose Hot, Cool, Cold, or Archive.",
+        });
+      }
+
+      const blobClient =
+        containerClient.getBlobClient(file.blobName);
+
+      const exists = await blobClient.exists();
+
+      if (!exists) {
+        return res.status(404).json({
+          message: "File not found in Azure Storage",
+        });
+      }
+
+      await blobClient.setAccessTier(tier);
+
+      const files = getFiles();
+
+      const updatedFiles = files.map((item) => {
+        if (item.id === file.id) {
+          return {
+            ...item,
+            tier,
+          };
+        }
+
+        return item;
+      });
+
+      saveFiles(updatedFiles);
+
+      res.json({
+        message: `Storage tier changed to ${tier}`,
+        tier,
+      });
+    } catch (error) {
+      console.error(
+        "Tier change error:",
+        error.message
+      );
+
+      res.status(500).json({
+        message: "Failed to change storage tier",
+      });
+    }
+  }
 );
 
 app.delete("/api/files/:id", authenticateToken, async (req, res) => {
