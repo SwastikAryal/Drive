@@ -80,6 +80,17 @@ const authenticateToken = (req, res, next) => {
   });
 };
 
+// Middleware to check if the user is an admin
+const requireAdmin = (req, res, next) => {
+  if (req.user.role !== "admin") {
+    return res.status(403).json({
+      message: "Administrator access required",
+    });
+  }
+
+  next();
+};
+
 //Register API
 app.post("/api/auth/register", async (req, res) => {
   try {
@@ -428,88 +439,85 @@ app.get("/api/files/:id/download", authenticateToken, async (req, res) => {
 }
 );
 
-app.patch(
-  "/api/files/:id/tier",
-  authenticateToken,
-  async (req, res) => {
-    try {
-      const file = findFileRecord(req.params.id);
+app.patch("/api/files/:id/tier", authenticateToken, async (req, res) => {
+  try {
+    const file = findFileRecord(req.params.id);
 
-      if (!file) {
-        return res.status(404).json({
-          message: "File not found",
-        });
-      }
-
-      const isOwner = file.ownerId === req.user.userId;
-      const isAdmin = req.user.role === "admin";
-
-      if (!isOwner && !isAdmin) {
-        return res.status(403).json({
-          message:
-            "You do not have permission to change this file's storage tier",
-        });
-      }
-
-      const { tier } = req.body;
-
-      const allowedTiers = [
-        "Hot",
-        "Cool",
-        "Cold",
-        "Archive",
-      ];
-
-      if (!allowedTiers.includes(tier)) {
-        return res.status(400).json({
-          message:
-            "Invalid storage tier. Choose Hot, Cool, Cold, or Archive.",
-        });
-      }
-
-      const blobClient =
-        containerClient.getBlobClient(file.blobName);
-
-      const exists = await blobClient.exists();
-
-      if (!exists) {
-        return res.status(404).json({
-          message: "File not found in Azure Storage",
-        });
-      }
-
-      await blobClient.setAccessTier(tier);
-
-      const files = getFiles();
-
-      const updatedFiles = files.map((item) => {
-        if (item.id === file.id) {
-          return {
-            ...item,
-            tier,
-          };
-        }
-
-        return item;
-      });
-
-      saveFiles(updatedFiles);
-
-      res.json({
-        message: `Storage tier changed to ${tier}`,
-        tier,
-      });
-    } catch (error) {
-      console.error(
-        "Tier change error:",
-        error.message
-      );
-
-      res.status(500).json({
-        message: "Failed to change storage tier",
+    if (!file) {
+      return res.status(404).json({
+        message: "File not found",
       });
     }
+
+    const isOwner = file.ownerId === req.user.userId;
+    const isAdmin = req.user.role === "admin";
+
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({
+        message:
+          "You do not have permission to change this file's storage tier",
+      });
+    }
+
+    const { tier } = req.body;
+
+    const allowedTiers = [
+      "Hot",
+      "Cool",
+      "Cold",
+      "Archive",
+    ];
+
+    if (!allowedTiers.includes(tier)) {
+      return res.status(400).json({
+        message:
+          "Invalid storage tier. Choose Hot, Cool, Cold, or Archive.",
+      });
+    }
+
+    const blobClient =
+      containerClient.getBlobClient(file.blobName);
+
+    const exists = await blobClient.exists();
+
+    if (!exists) {
+      return res.status(404).json({
+        message: "File not found in Azure Storage",
+      });
+    }
+
+    await blobClient.setAccessTier(tier);
+
+    const files = getFiles();
+
+    const updatedFiles = files.map((item) => {
+      if (item.id === file.id) {
+        return {
+          ...item,
+          tier,
+        };
+      }
+
+      return item;
+    });
+
+    saveFiles(updatedFiles);
+
+    res.json({
+      message: `Storage tier changed to ${tier}`,
+      tier,
+    });
+  } catch (error) {
+    console.error(
+      "Tier change error:",
+      error.message
+    );
+
+    res.status(500).json({
+      message: "Failed to change storage tier",
+    });
   }
+}
 );
 
 app.delete("/api/files/:id", authenticateToken, async (req, res) => {
@@ -646,6 +654,135 @@ app.post("/api/files/:id/share", authenticateToken, async (req, res) => {
     });
   }
 }
+);
+
+// Admin Overview API
+app.get("/api/admin/overview", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const users = getUsers();
+      const files = getFiles();
+
+      const totalUsers = users.length;
+      const totalFiles = files.length;
+
+      const totalStorage = files.reduce(
+        (total, file) => total + (file.size || 0),
+        0
+      );
+
+      const tierCounts = {
+        Hot: 0,
+        Cool: 0,
+        Cold: 0,
+        Archive: 0,
+      };
+
+      files.forEach((file) => {
+        const tier = file.tier || "Hot";
+
+        if (tierCounts[tier] !== undefined) {
+          tierCounts[tier]++;
+        }
+      });
+
+      res.json({
+        totalUsers,
+        totalFiles,
+        totalStorage,
+        tierCounts,
+      });
+    } catch (error) {
+      console.error(
+        "Admin overview error:",
+        error.message
+      );
+
+      res.status(500).json({
+        message: "Failed to load admin overview",
+      });
+    }
+  }
+);
+
+// Admin Users API
+app.get("/api/admin/users", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const users = getUsers();
+      const files = getFiles();
+
+      const responseUsers = users.map((user) => {
+        const userFiles = files.filter(
+          (file) => file.ownerId === user.id
+        );
+
+        const storageUsed = userFiles.reduce(
+          (total, file) =>
+            total + (file.size || 0),
+          0
+        );
+
+        return {
+          id: user.id,
+          username: user.username,
+          role: user.role,
+          fileCount: userFiles.length,
+          storageUsed,
+        };
+      });
+
+      res.json(responseUsers);
+    } catch (error) {
+      console.error(
+        "Admin users error:",
+        error.message
+      );
+
+      res.status(500).json({
+        message: "Failed to load users",
+      });
+    }
+  }
+);
+
+// Admin Files API
+app.get("/api/admin/files", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const files = getFiles();
+      const users = getUsers();
+
+      const responseFiles = files.map((file) => {
+        const owner = users.find(
+          (user) => user.id === file.ownerId
+        );
+
+        return {
+          id: file.id,
+          name: file.originalName,
+          owner: owner
+            ? owner.username
+            : "Unknown",
+          ownerId: file.ownerId,
+          size: file.size,
+          visibility: file.visibility,
+          tier: file.tier || "Hot",
+          category: file.category,
+          description: file.description,
+          createdAt: file.createdAt,
+        };
+      });
+
+      res.json(responseFiles);
+    } catch (error) {
+      console.error(
+        "Admin files error:",
+        error.message
+      );
+
+      res.status(500).json({
+        message: "Failed to load all files",
+      });
+    }
+  }
 );
 
 app.get("/api/health", (req, res) => {
