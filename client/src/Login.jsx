@@ -53,8 +53,9 @@ function Login({ onLogin }) {
       } else {
         localStorage.setItem("token", data.token);
         localStorage.setItem("username", data.username);
+        localStorage.setItem("role", data.role);
 
-        onLogin(data.username);
+        onLogin(data.username, data.role);
       }
     } catch (error) {
       console.error("Authentication error:", error);
@@ -132,8 +133,8 @@ function Login({ onLogin }) {
             {loading
               ? "Please wait..."
               : isRegistering
-              ? "Create Account"
-              : "Login"}
+                ? "Create Account"
+                : "Login"}
           </button>
         </form>
 
