@@ -1,17 +1,13 @@
 import { useEffect, useState } from "react";
 import Login from "./Login";
+import Header from "./components/Header";
+import AdminDashboard from "./components/AdminDashboard";
+import UploadSection from "./components/UploadSection";
+import SearchBar from "./components/SearchBar";
+import FileList from "./components/FileList";
 import "./App.css";
 
 const API_URL = import.meta.env.VITE_API_URL;
-
-const formatFileSize = (bytes) => {
-  if (bytes === 0) return "0 Bytes";
-
-  const units = ["Bytes", "KB", "MB", "GB"];
-  const index = Math.floor(Math.log(bytes) / Math.log(1024));
-
-  return `${(bytes / Math.pow(1024, index)).toFixed(2)} ${units[index]}`;
-};
 
 function App() {
   const [files, setFiles] = useState([]);
@@ -419,6 +415,45 @@ function App() {
     }
   };
 
+  // Admin Role Change
+  const handleAdminRoleChange = async (userId, role) => {
+    try {
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(
+        `${API_URL}/api/admin/users/${userId}/role`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ role }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(
+          data.message || "Could not change user role."
+        );
+        return;
+      }
+
+      setMessage(data.message);
+
+      fetchAdminData();
+    } catch (error) {
+      console.error(
+        "Admin role change error:",
+        error
+      );
+
+      setMessage("Could not change user role.");
+    }
+  };
+
   // Generate temporary sharing link
   const handleShare = async (fileId) => {
     try {
@@ -455,310 +490,26 @@ function App() {
     }
   };
 
+  if (!username) {
+    return <Login onLogin={handleLogin} />;
+  }
+
   // Admin Dashboard View
   if (showAdmin) {
     return (
-      <div className="min-h-screen bg-gray-100">
-        <header className="border-b bg-white">
-          <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-            <div>
-              <h1 className="text-xl font-bold text-gray-900">
-                Admin Dashboard
-              </h1>
-
-              <p className="text-sm text-gray-500">
-                Cloud File Manager administration
-              </p>
-            </div>
-
-            <button
-              onClick={() => setShowAdmin(false)}
-              className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-            >
-              Back to Files
-            </button>
-          </div>
-        </header>
-
-        <main className="mx-auto max-w-7xl px-6 py-8">
-          {adminLoading ? (
-            <div className="rounded-xl bg-white p-8 text-center shadow-sm ring-1 ring-gray-200">
-              <p className="text-gray-500">
-                Loading admin dashboard...
-              </p>
-            </div>
-          ) : (
-            <>
-              {/* Overview cards */}
-              <div className="grid gap-5 md:grid-cols-3">
-                <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
-                  <p className="text-sm text-gray-500">
-                    Total Users
-                  </p>
-
-                  <p className="mt-2 text-3xl font-bold text-gray-900">
-                    {adminOverview?.totalUsers ?? 0}
-                  </p>
-                </div>
-
-                <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
-                  <p className="text-sm text-gray-500">
-                    Total Files
-                  </p>
-
-                  <p className="mt-2 text-3xl font-bold text-gray-900">
-                    {adminOverview?.totalFiles ?? 0}
-                  </p>
-                </div>
-
-                <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
-                  <p className="text-sm text-gray-500">
-                    Storage Used
-                  </p>
-
-                  <p className="mt-2 text-3xl font-bold text-gray-900">
-                    {formatFileSize(
-                      adminOverview?.totalStorage ?? 0
-                    )}
-                  </p>
-                </div>
-              </div>
-
-              {/* Storage tiers */}
-              <div className="mt-8 rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
-                <h2 className="text-lg font-semibold text-gray-900">
-                  Storage Tiers
-                </h2>
-
-                <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  {["Hot", "Cool", "Cold", "Archive"].map(
-                    (tierName) => (
-                      <div
-                        key={tierName}
-                        className="rounded-lg border border-gray-200 p-4"
-                      >
-                        <p className="text-sm text-gray-500">
-                          {tierName}
-                        </p>
-
-                        <p className="mt-1 text-2xl font-bold text-gray-900">
-                          {adminOverview?.tierCounts?.[
-                            tierName
-                          ] ?? 0}
-                        </p>
-
-                        <p className="text-xs text-gray-400">
-                          files
-                        </p>
-                      </div>
-                    )
-                  )}
-                </div>
-              </div>
-
-              {/* Users */}
-              <div className="mt-8 rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
-                <h2 className="text-lg font-semibold text-gray-900">
-                  Users
-                </h2>
-
-                <div className="mt-5 overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr className="border-b text-gray-500">
-                        <th className="px-3 py-3 font-medium">
-                          Username
-                        </th>
-
-                        <th className="px-3 py-3 font-medium">
-                          Role
-                        </th>
-
-                        <th className="px-3 py-3 font-medium">
-                          Files
-                        </th>
-
-                        <th className="px-3 py-3 font-medium">
-                          Storage
-                        </th>
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      {adminUsers.map((user) => (
-                        <tr
-                          key={user.id}
-                          className="border-b last:border-0"
-                        >
-                          <td className="px-3 py-4 font-medium text-gray-900">
-                            {user.username}
-                          </td>
-
-                          <td className="px-3 py-4">
-                            <span
-                              className={`rounded-full px-2 py-1 text-xs font-medium ${user.role === "admin"
-                                ? "bg-purple-100 text-purple-700"
-                                : "bg-gray-100 text-gray-700"
-                                }`}
-                            >
-                              {user.role}
-                            </span>
-                          </td>
-
-                          <td className="px-3 py-4 text-gray-600">
-                            {user.fileCount}
-                          </td>
-
-                          <td className="px-3 py-4 text-gray-600">
-                            {formatFileSize(
-                              user.storageUsed
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* All files */}
-              <div className="mt-8 rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
-                <h2 className="text-lg font-semibold text-gray-900">
-                  All Files
-                </h2>
-
-                <div className="mt-5 overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr className="border-b text-gray-500">
-                        <th className="px-3 py-3 font-medium">
-                          File
-                        </th>
-
-                        <th className="px-3 py-3 font-medium">
-                          Owner
-                        </th>
-
-                        <th className="px-3 py-3 font-medium">
-                          Visibility
-                        </th>
-
-                        <th className="px-3 py-3 font-medium">
-                          Tier
-                        </th>
-
-                        <th className="px-3 py-3 font-medium">
-                          Size
-                        </th>
-
-                        <th className="px-3 py-3 font-medium">
-                          Actions
-                        </th>
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      {adminFiles.map((file) => (
-                        <tr
-                          key={file.id}
-                          className="border-b last:border-0"
-                        >
-                          <td className="px-3 py-4 font-medium text-gray-900">
-                            {file.name}
-                          </td>
-
-                          <td className="px-3 py-4 text-gray-600">
-                            {file.owner}
-                          </td>
-
-                          <td className="px-3 py-4">
-                            {file.visibility}
-                          </td>
-
-                          <td className="px-3 py-4">
-                            {file.tier}
-                          </td>
-
-                          <td className="px-3 py-4 text-gray-600">
-                            {formatFileSize(file.size)}
-                          </td>
-
-                          <td className="px-3 py-4">
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                onClick={() =>
-                                  handleDownload(
-                                    file.id,
-                                    file.name
-                                  )
-                                }
-                                className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700"
-                              >
-                                Download
-                              </button>
-
-                              <select
-                                value={file.visibility}
-                                onChange={(event) =>
-                                  handleAdminVisibilityChange(
-                                    file.id,
-                                    event.target.value
-                                  )
-                                }
-                                className="rounded-lg border border-gray-300 px-2 py-2 text-xs"
-                              >
-                                <option value="private">
-                                  Private
-                                </option>
-
-                                <option value="public">
-                                  Public
-                                </option>
-                              </select>
-
-                              <select
-                                value={file.tier || "Hot"}
-                                onChange={(event) =>
-                                  handleTierChange(
-                                    file.id,
-                                    event.target.value
-                                  )
-                                }
-                                className="rounded-lg border border-gray-300 px-2 py-2 text-xs"
-                              >
-                                <option value="Hot">Hot</option>
-                                <option value="Cool">Cool</option>
-                                <option value="Cold">Cold</option>
-                                <option value="Archive">
-                                  Archive
-                                </option>
-                              </select>
-
-                              <button
-                                onClick={() =>
-                                  handleDelete(file.id)
-                                }
-                                className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-100"
-                              >
-                                Delete
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </>
-          )}
-        </main>
-      </div>
+      <AdminDashboard
+        adminOverview={adminOverview}
+        adminUsers={adminUsers}
+        adminFiles={adminFiles}
+        adminLoading={adminLoading}
+        onBack={() => setShowAdmin(false)}
+        onRoleChange={handleAdminRoleChange}
+        onVisibilityChange={handleAdminVisibilityChange}
+        onTierChange={handleTierChange}
+        onDownload={handleDownload}
+        onDelete={handleDelete}
+      />
     );
-  }
-
-  if (!username) {
-    return <Login onLogin={handleLogin} />;
   }
 
   return (
@@ -766,202 +517,35 @@ function App() {
       <div className="mx-auto max-w-5xl">
 
         {/* Header */}
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight text-gray-900">
-              Cloud File Manager
-            </h1>
-
-            <p className="mt-2 text-gray-600">
-              Securely upload, manage, download and share your files.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-gray-600">
-              Logged in as <strong>{username}</strong>
-            </span>
-
-            <button
-              onClick={handleLogout}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-            >
-              Logout
-            </button>
-          </div>
-
-          {role === "admin" && (
-            <button
-              onClick={() => {
-                setShowAdmin(true);
-                fetchAdminData();
-              }}
-              className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-gray-800"
-            >
-              Admin Panel
-            </button>
-          )}
-        </div>
+        <Header
+          username={username}
+          role={role}
+          onLogout={handleLogout}
+          onAdminClick={() => {
+            if (!showAdmin) {
+              fetchAdminData();
+            }
+            setShowAdmin(!showAdmin);
+          }}
+          showAdmin={showAdmin}
+        />
 
         {/* Upload Card */}
-        <div className="mb-6 rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
-          <h2 className="mb-1 text-xl font-semibold text-gray-900">
-            Upload File
-          </h2>
-
-          <p className="mb-4 text-sm text-gray-500">
-            Select a file to upload it to Azure Blob Storage.
-          </p>
-
-          <div className="space-y-4">
-            {/* File Selection */}
-            <div>
-              <label
-                htmlFor="fileInput"
-                className="mb-2 block text-sm font-medium text-gray-700"
-              >
-                Select File
-              </label>
-
-              <input
-                id="fileInput"
-                type="file"
-                onChange={(event) =>
-                  setSelectedFile(event.target.files[0])
-                }
-                className="block w-full rounded-lg border border-gray-300 bg-white p-2 text-sm"
-              />
-            </div>
-
-            {/* Description */}
-            <div>
-              <label
-                htmlFor="description"
-                className="mb-2 block text-sm font-medium text-gray-700"
-              >
-                Description
-              </label>
-
-              <input
-                id="description"
-                type="text"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder="Enter a description for this file"
-                className="w-full rounded-lg border border-gray-300 p-2.5 text-sm outline-none focus:border-blue-500"
-              />
-            </div>
-
-            {/* Category */}
-            <div>
-              <label
-                htmlFor="category"
-                className="mb-2 block text-sm font-medium text-gray-700"
-              >
-                Category
-              </label>
-
-              <select
-                id="category"
-                value={category}
-                onChange={(event) => setCategory(event.target.value)}
-                className="w-full rounded-lg border border-gray-300 bg-white p-2.5 text-sm outline-none focus:border-blue-500"
-              >
-                <option value="General">General</option>
-                <option value="Academic">Academic</option>
-                <option value="Work">Work</option>
-                <option value="Personal">Personal</option>
-                <option value="Images">Images</option>
-                <option value="Documents">Documents</option>
-                <option value="Other">Other</option>
-              </select>
-            </div>
-
-            {/* Visibility */}
-            <div>
-              <label
-                htmlFor="visibility"
-                className="mb-2 block text-sm font-medium text-gray-700"
-              >
-                Visibility
-              </label>
-
-              <select
-                id="visibility"
-                value={visibility}
-                onChange={(event) => setVisibility(event.target.value)}
-                className="w-full rounded-lg border border-gray-300 bg-white p-2.5 text-sm outline-none focus:border-blue-500"
-              >
-                <option value="private">
-                  Private — Only you and administrators
-                </option>
-
-                <option value="public">
-                  Public — Other authenticated users can view
-                </option>
-              </select>
-            </div>
-
-            {/* Tier */}
-            <div>
-              <label
-                htmlFor="tier"
-                className="mb-2 block text-sm font-medium text-gray-700"
-              >
-                Storage Tier
-              </label>
-
-              <select
-                id="tier"
-                value={tier}
-                onChange={(event) => setTier(event.target.value)}
-                className="w-full rounded-lg border border-gray-300 p-3 text-sm outline-none focus:border-blue-500"
-              >
-                <option value="Hot">
-                  Hot — Frequently accessed
-                </option>
-
-                <option value="Cool">
-                  Cool — Infrequently accessed
-                </option>
-
-                <option value="Cold">
-                  Cold — Rarely accessed
-                </option>
-
-                <option value="Archive">
-                  Archive — Long-term storage
-                </option>
-              </select>
-            </div>
-
-            {/* Upload Button */}
-            <button
-              onClick={handleUpload}
-              disabled={uploading}
-              className="rounded-lg bg-blue-600 px-6 py-2 font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {uploading ? "Uploading..." : "Upload"}
-            </button>
-
-            {/* Upload Progress */}
-            {uploading && (
-              <div className="mt-4">
-                <div className="mb-2 flex justify-between text-sm text-gray-600">
-                  <span>Uploading...</span>
-                  <span>{uploadProgress}%</span>
-                </div>
-
-                <div className="h-2 w-full overflow-hidden rounded-full bg-gray-200">
-                  <div
-                    className="h-full rounded-full bg-blue-600 transition-all duration-200"
-                    style={{ width: `${uploadProgress}%` }}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        <UploadSection
+          selectedFile={selectedFile}
+          setSelectedFile={setSelectedFile}
+          description={description}
+          setDescription={setDescription}
+          category={category}
+          setCategory={setCategory}
+          visibility={visibility}
+          setVisibility={setVisibility}
+          tier={tier}
+          setTier={setTier}
+          handleUpload={handleUpload}
+          uploading={uploading}
+          uploadProgress={uploadProgress}
+        />
 
         {/* Message */}
         {message && (
@@ -988,116 +572,18 @@ function App() {
             </span>
           </div>
 
-          <div className="mb-5">
-            <input
-              type="text"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-              }}
-              placeholder="Search by file name, category or description..."
-              className="w-full rounded-lg border border-gray-300 p-3 text-sm outline-none focus:border-blue-500"
-            />
-          </div>
+          <SearchBar
+            search={search}
+            setSearch={setSearch}
+          />
 
-          {files.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center">
-              <p className="font-medium text-gray-600">
-                No files uploaded yet.
-              </p>
-
-              <p className="mt-1 text-sm text-gray-400">
-                Choose a file above to get started.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {files.map((file) => (
-                <div
-                  key={file.name}
-                  className="flex flex-col gap-4 rounded-lg border border-gray-200 p-4 transition hover:shadow-sm sm:flex-row sm:items-center sm:justify-between"
-                >
-                  {/* File Information */}
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-gray-900">
-                      {file.name}
-                    </p>
-
-                    <p className="mt-1 text-sm text-gray-500">
-                      {formatFileSize(file.size)}
-                    </p>
-
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
-                        {file.metadata?.category || "General"}
-                      </span>
-
-                      <span
-                        className={`rounded-full px-2 py-1 text-xs font-medium ${file.visibility === "public"
-                          ? "bg-green-100 text-green-700"
-                          : "bg-gray-100 text-gray-700"
-                          }`}
-                      >
-                        {file.visibility === "public"
-                          ? "Public"
-                          : "Private"}
-                      </span>
-
-                      <span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">
-                        {file.tier || "Hot"}
-                      </span>
-
-                      {file.metadata?.description && (
-                        <span className="text-xs text-gray-500">
-                          {file.metadata.description}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <button
-                      onClick={() => handleDownload(file.id, file.name)}
-                      className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-                    >
-                      Download
-                    </button>
-
-                    <button
-                      onClick={() => handleShare(file.id)}
-                      className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-                    >
-                      Share
-                    </button>
-
-                    <select
-                      value={file.tier || "Hot"}
-                      onChange={(event) =>
-                        handleTierChange(
-                          file.id,
-                          event.target.value
-                        )
-                      }
-                      className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                    >
-                      <option value="Hot">Hot</option>
-                      <option value="Cool">Cool</option>
-                      <option value="Cold">Cold</option>
-                      <option value="Archive">Archive</option>
-                    </select>
-
-                    <button
-                      onClick={() => handleDelete(file.id)}
-                      className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-red-700"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <FileList
+            files={files}
+            onDownload={handleDownload}
+            onShare={handleShare}
+            onTierChange={handleTierChange}
+            onDelete={handleDelete}
+          />
         </div>
 
         {/* Footer */}

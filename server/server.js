@@ -708,6 +708,132 @@ app.patch("/api/admin/files/:id/visibility", authenticateToken, requireAdmin, as
 }
 );
 
+// Admin Role Change Endpoint
+app.patch("/api/admin/users/:id/role", authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const users = getUsers();
+
+    const user = users.find(
+      (item) => item.id === req.params.id
+    );
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    }
+
+    if (user.id === req.user.userId) {
+      return res.status(400).json({
+        message: "You cannot change your own role",
+      });
+    }
+
+    const { role } = req.body;
+
+    if (!["user", "admin"].includes(role)) {
+      return res.status(400).json({
+        message: "Role must be user or admin",
+      });
+    }
+
+    const updatedUsers = users.map((item) => {
+      if (item.id === user.id) {
+        return {
+          ...item,
+          role,
+        };
+      }
+
+      return item;
+    });
+
+    saveUsers(updatedUsers);
+
+    res.json({
+      message: `User role changed to ${role}`,
+      role,
+    });
+  } catch (error) {
+    console.error(
+      "Admin role change error:",
+      error.message
+    );
+
+    res.status(500).json({
+      message: "Failed to change user role",
+    });
+  }
+}
+);
+
+// Admin Delete User
+app.delete("/api/admin/users/:id", authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const users = getUsers();
+
+    const user = users.find(
+      (item) => item.id === req.params.id
+    );
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    }
+
+    if (user.id === req.user.userId) {
+      return res.status(400).json({
+        message: "You cannot delete your own account",
+      });
+    }
+
+    const userFiles = getFiles().filter(
+      (file) => file.ownerId === user.id
+    );
+
+    for (const file of userFiles) {
+      try {
+        const blobClient = containerClient.getBlobClient(
+          file.blobName
+        );
+
+        await blobClient.deleteIfExists();
+      } catch (error) {
+        console.error(
+          `Failed to delete blob ${file.blobName}:`,
+          error.message
+        );
+      }
+    }
+
+    const remainingUsers = users.filter(
+      (item) => item.id !== user.id
+    );
+
+    const remainingFiles = getFiles().filter(
+      (file) => file.ownerId !== user.id
+    );
+
+    saveUsers(remainingUsers);
+    saveFiles(remainingFiles);
+
+    res.json({
+      message: `User ${user.username} deleted successfully`,
+    });
+  } catch (error) {
+    console.error(
+      "Admin user deletion error:",
+      error.message
+    );
+
+    res.status(500).json({
+      message: "Failed to delete user",
+    });
+  }
+}
+);
+
 // Admin Overview API
 app.get("/api/admin/overview", authenticateToken, requireAdmin, async (req, res) => {
   try {
