@@ -25,8 +25,12 @@ function App() {
   const [category, setCategory] = useState("General");
 
   const [editingFile, setEditingFile] = useState(null);
+  const [editFileName, setEditFileName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editCategory, setEditCategory] = useState("General");
+  const [editTier, setEditTier] = useState("Hot");
+  const [savingFileDetails, setSavingFileDetails] = useState(false);
+  const [editVisibility, setEditVisibility] = useState("private");
 
   const [search, setSearch] = useState("");
   const [visibility, setVisibility] = useState("private");
@@ -376,72 +380,63 @@ function App() {
     }
   };
 
-  // Rename file
-  const handleRename = async (fileId, currentName) => {
-    const newName = window.prompt(
-      "Enter a new file name:",
-      currentName
-    );
-
-    if (!newName || newName.trim() === currentName) {
-      return;
-    }
-
-    try {
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
-        `${API_URL}/api/files/${fileId}/rename`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            name: newName.trim(),
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setMessage(data.message || "Could not rename file.");
-        return;
-      }
-
-      setMessage(data.message);
-      fetchFiles(search);
-    } catch (error) {
-      console.error("Rename error:", error);
-      setMessage("Could not rename file.");
-    }
-  };
-
   // Metadata Update
-  const handleMetadataChange = (file, currentDescription, currentCategory) => {
+  const handleEditFile = (file) => {
     setEditingFile(file);
-    setEditDescription(currentDescription || "");
-    setEditCategory(currentCategory || "General");
+    setEditFileName(file.name || "");
+    setEditDescription(file.metadata?.description || "");
+    setEditCategory(file.metadata?.category || "General");
+    setEditVisibility(file.visibility || "private");
+    setEditTier(file.tier || "Hot");
   };
 
-  const handleSaveMetadata = async () => {
+  const handleSaveFileDetails = async () => {
     if (!editingFile) {
       return;
     }
 
+    if (!editFileName.trim()) {
+      setMessage("File name is required.");
+      return;
+    }
+
     try {
+      setSavingFileDetails(true);
+
       const token = localStorage.getItem("token");
 
-      const response = await fetch(
+      const headers = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      };
+
+      // Rename
+      if (editFileName.trim() !== editingFile.name) {
+        const response = await fetch(
+          `${API_URL}/api/files/${editingFile.id}/rename`,
+          {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({
+              name: editFileName.trim(),
+            }),
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          setMessage(data.message || "Could not rename file.");
+          return;
+        }
+      }
+
+      // Description + Category
+      const metadataResponse = await fetch(
         `${API_URL}/api/files/${editingFile.id}/metadata`,
         {
           method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+          headers,
           body: JSON.stringify({
             description: editDescription,
             category: editCategory,
@@ -449,21 +444,74 @@ function App() {
         }
       );
 
-      const data = await response.json();
+      const metadataData = await metadataResponse.json();
 
-      if (!response.ok) {
+      if (!metadataResponse.ok) {
         setMessage(
-          data.message || "Could not update file details."
+          metadataData.message ||
+          "Could not update file details."
         );
         return;
       }
 
-      setMessage(data.message);
+      // Visibility
+      if (editVisibility !== editingFile.visibility) {
+        const visibilityResponse = await fetch(
+          `${API_URL}/api/files/${editingFile.id}/visibility`,
+          {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({
+              visibility: editVisibility,
+            }),
+          }
+        );
+
+        const visibilityData =
+          await visibilityResponse.json();
+
+        if (!visibilityResponse.ok) {
+          setMessage(
+            visibilityData.message ||
+            "Could not change file visibility."
+          );
+          return;
+        }
+      }
+
+      // Storage tier
+      if (editTier !== (editingFile.tier || "Hot")) {
+        const tierResponse = await fetch(
+          `${API_URL}/api/files/${editingFile.id}/tier`,
+          {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({
+              tier: editTier,
+            }),
+          }
+        );
+
+        const tierData = await tierResponse.json();
+
+        if (!tierResponse.ok) {
+          setMessage(
+            tierData.message ||
+            "Could not change storage tier."
+          );
+          return;
+        }
+      }
+
+      setMessage("File updated successfully.");
       setEditingFile(null);
+
       fetchFiles(search);
     } catch (error) {
-      console.error("Metadata update error:", error);
-      setMessage("Could not update file details.");
+      console.error("File update error:", error);
+      setMessage("Could not update file.");
+    } finally {
+      setSavingFileDetails(false);
     }
   };
 
@@ -717,9 +765,7 @@ function App() {
             files={files}
             onDownload={handleDownload}
             onShare={handleShare}
-            onRename={handleRename}
-            onMetadataChange={handleMetadataChange}
-            onTierChange={handleTierChange}
+            onEdit={handleEditFile}
             onDelete={handleDelete}
           />
         </div>
@@ -731,12 +777,19 @@ function App() {
 
         <EditFileModal
           file={editingFile}
+          fileName={editFileName}
+          setFileName={setEditFileName}
           description={editDescription}
           setDescription={setEditDescription}
           category={editCategory}
           setCategory={setEditCategory}
-          onSave={handleSaveMetadata}
+          visibility={editVisibility}
+          setVisibility={setEditVisibility}
+          tier={editTier}
+          setTier={setEditTier}
+          onSave={handleSaveFileDetails}
           onClose={() => setEditingFile(null)}
+          saving={savingFileDetails}
         />
 
       </div>

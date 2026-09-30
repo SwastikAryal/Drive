@@ -181,7 +181,7 @@ app.post("/api/auth/login", async (req, res) => {
       },
       process.env.JWT_SECRET,
       {
-        expiresIn: "2h",
+        expiresIn: "7d",
       }
     );
 
@@ -782,6 +782,63 @@ app.post("/api/files/:id/share", authenticateToken, async (req, res) => {
 
     res.status(500).json({
       message: "Failed to generate sharing link",
+    });
+  }
+}
+);
+
+// Update Visibility Endpoint
+app.patch("/api/files/:id/visibility", authenticateToken, async (req, res) => {
+  try {
+    const files = getFiles();
+
+    const file = files.find((item) => item.id === req.params.id);
+
+    if (!file) {
+      return res.status(404).json({
+        message: "File not found",
+      });
+    }
+
+    if (
+      file.ownerId !== req.user.userId &&
+      req.user.role !== "admin"
+    ) {
+      return res.status(403).json({
+        message: "You do not have permission to change this file's visibility",
+      });
+    }
+
+    const { visibility } = req.body;
+
+    if (!["private", "public"].includes(visibility)) {
+      return res.status(400).json({
+        message: "Visibility must be either private or public",
+      });
+    }
+
+    const updatedFiles = files.map((item) => {
+      if (item.id === file.id) {
+        return {
+          ...item,
+          visibility,
+        };
+      }
+
+      return item;
+    });
+
+    saveFiles(updatedFiles);
+
+    res.json({
+      message: "File visibility updated successfully",
+      visibility,
+    });
+  } catch (error) {
+    console.error("Update visibility error:", error.message);
+
+    res.status(500).json({
+      message: "Failed to update file visibility",
     });
   }
 }

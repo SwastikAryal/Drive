@@ -2,9 +2,7 @@ function FileCard({
   file,
   onDownload,
   onShare,
-  onRename,
-  onMetadataChange,
-  onTierChange,
+  onEdit,
   onDelete,
 }) {
   return (
@@ -56,53 +54,33 @@ function FileCard({
 
       {/* Actions */}
       <div className="mt-4 flex flex-wrap gap-2">
-
         <button
           onClick={() => onDownload(file.id, file.name)}
-          className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+          className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-blue-700"
         >
           Download
         </button>
 
         <button
           onClick={() => onShare(file.id)}
-          className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
         >
           Share
         </button>
 
         <button
-          onClick={() => onRename(file.id, file.name)}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-        >
-          Rename
-        </button>
-
-        <button
-          onClick={() => onMetadataChange( file, file.metadata?.description, file.metadata?.category)}
+          onClick={() => onEdit(file)}
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
         >
           Details
         </button>
 
-        <select
-          value={file.tier || "Hot"}
-          onChange={(event) => onTierChange(file.id, event.target.value)}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-        >
-          <option value="Hot">Hot</option>
-          <option value="Cool">Cool</option>
-          <option value="Cold">Cold</option>
-          <option value="Archive">Archive</option>
-        </select>
-
         <button
           onClick={() => onDelete(file.id)}
-          className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-red-700"
+          className="rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50"
         >
           Delete
         </button>
-
       </div>
     </div>
   );

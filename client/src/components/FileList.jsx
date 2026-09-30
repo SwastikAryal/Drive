@@ -17,9 +17,7 @@ function FileList({
   files,
   onDownload,
   onShare,
-  onRename,
-  onMetadataChange,
-  onTierChange,
+  onEdit,
   onDelete,
 }) {
   if (files.length === 0) {
@@ -44,9 +42,7 @@ function FileList({
           file={{...file, sizeFormatted: formatFileSize(file.size),}}
           onDownload={onDownload}
           onShare={onShare}
-          onRename={onRename}
-          onMetadataChange={onMetadataChange}
-          onTierChange={onTierChange}
+          onEdit={onEdit}
           onDelete={onDelete}
         />
       ))}
