@@ -76,7 +76,7 @@ function FileCard({
         </button>
 
         <button
-          onClick={() => onDelete(file.id)}
+          onClick={() => onDelete(file.id, file.name)}
           className="rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50"
         >
           Delete

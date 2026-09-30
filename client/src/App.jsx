@@ -5,6 +5,7 @@ import AdminDashboard from "./components/AdminDashboard";
 import UploadSection from "./components/UploadSection";
 import SearchBar from "./components/SearchBar";
 import EditFileModal from "./components/EditFileModal";
+import ConfirmModal from "./components/ConfirmModal";
 import FileList from "./components/FileList";
 import "./App.css";
 
@@ -17,6 +18,8 @@ function App() {
 
   const [username, setUsername] = useState(localStorage.getItem("username"));
   const [role, setRole] = useState(localStorage.getItem("role"));
+  const [authChecking, setAuthChecking] = useState(true);
+  const [authMessage, setAuthMessage] = useState("");
 
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -42,12 +45,17 @@ function App() {
   const [adminFiles, setAdminFiles] = useState([]);
   const [adminLoading, setAdminLoading] = useState(false);
 
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+
   // Handle user login
   const handleLogin = (loggedInUsername, loggedInRole) => {
     setUsername(loggedInUsername);
     setRole(loggedInRole);
+    setAuthMessage("");
   };
 
+  // Normal manual logout
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("username");
@@ -55,22 +63,56 @@ function App() {
 
     setUsername(null);
     setRole(null);
+    setShowAdmin(false);
+    setAuthMessage("");
+  };
+
+  // Automatic logout when JWT expires
+  const handleSessionExpired = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("username");
+    localStorage.removeItem("role");
+
+    setUsername(null);
+    setRole(null);
+    setShowAdmin(false);
+
+    setAuthMessage(
+      "Your session has expired. Please log in again."
+    );
+  };
+
+  // Fetch helper for protected backend routes
+  const authenticatedFetch = async (url, options = {}) => {
+    const token = localStorage.getItem("token");
+
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        ...(options.headers || {}),
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (response.status === 401) {
+      handleSessionExpired();
+    }
+
+    return response;
   };
 
   // Get files from backend
   const fetchFiles = async (searchTerm = "") => {
     try {
-      const token = localStorage.getItem("token");
-
       const url = `${API_URL}/api/files?search=${encodeURIComponent(
         searchTerm
       )}`;
 
-      const response = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const response = await authenticatedFetch(url);
+
+      if (response.status === 401) {
+        return;
+      }
 
       const data = await response.json();
 
@@ -86,47 +128,101 @@ function App() {
     }
   };
 
-  // Load files when page opens
+  // Session check on page load
   useEffect(() => {
-    fetchFiles();
+    const checkSession = async () => {
+      const token = localStorage.getItem("token");
+
+      if (!token) {
+        setAuthChecking(false);
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API_URL}/api/auth/me`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (response.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+
+        if (!response.ok) {
+          throw new Error("Could not verify session");
+        }
+
+        const data = await response.json();
+
+        setUsername(data.username);
+        setRole(data.role);
+
+        localStorage.setItem("username", data.username);
+        localStorage.setItem("role", data.role);
+      } catch (error) {
+        console.error("Session check error:", error);
+      } finally {
+        setAuthChecking(false);
+      }
+    };
+
+    checkSession();
   }, []);
+
+  // Load files only after authentication has been checked
+  useEffect(() => {
+    if (!authChecking && username) {
+      fetchFiles();
+    }
+  }, [authChecking, username]);
 
   // Search files after user stops typing
   useEffect(() => {
+    if (authChecking || !username) {
+      return;
+    }
+
     const timer = setTimeout(() => {
       fetchFiles(search);
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, authChecking, username]);
 
   // Admin Data Loader
   const fetchAdminData = async () => {
     try {
       setAdminLoading(true);
 
-      const token = localStorage.getItem("token");
-
-      const headers = {
-        Authorization: `Bearer ${token}`,
-      };
+      const headers = {};
 
       const [
         overviewResponse,
         usersResponse,
         filesResponse,
       ] = await Promise.all([
-        fetch(`${API_URL}/api/admin/overview`, {
-          headers,
-        }),
+        authenticatedFetch(
+          `${API_URL}/api/admin/overview`,
+          {
+            headers,
+          }
+        ),
 
-        fetch(`${API_URL}/api/admin/users`, {
-          headers,
-        }),
+        authenticatedFetch(
+          `${API_URL}/api/admin/users`,
+          {
+            headers,
+          }
+        ),
 
-        fetch(`${API_URL}/api/admin/files`, {
-          headers,
-        }),
+        authenticatedFetch(
+          `${API_URL}/api/admin/files`,
+          {
+            headers,
+          }
+        ),
       ]);
 
       const overviewData =
@@ -214,6 +310,11 @@ function App() {
       try {
         const data = JSON.parse(xhr.responseText);
 
+        if (xhr.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+
         if (xhr.status < 200 || xhr.status >= 300) {
           setMessage(data.message || "Upload failed.");
           return;
@@ -249,7 +350,7 @@ function App() {
   };
 
   // Download file
-  const handleDownload = async (fileId, fileName) => {
+  const handleDownload = async (fileId, fileName = "download") => {
     try {
       const token = localStorage.getItem("token");
 
@@ -262,12 +363,13 @@ function App() {
         }
       );
 
-      const data = await response.json().catch(() => null);
-
       if (!response.ok) {
+        const data = await response.json().catch(() => null);
+
         setMessage(
           data?.message || "Download failed."
         );
+
         return;
       }
 
@@ -278,7 +380,7 @@ function App() {
       const link = document.createElement("a");
 
       link.href = url;
-      link.download = fileName;
+      link.download = fileName || "download";
 
       document.body.appendChild(link);
 
@@ -295,66 +397,76 @@ function App() {
   };
 
   // Delete file
-  const handleDelete = async (fileId) => {
-    if (!window.confirm("Are you sure you want to delete this file?")) {
+  const handleDelete = (fileId, fileName = "this file") => {
+    setPendingDelete({
+      type: "file",
+      id: fileId,
+      name: fileName,
+    });
+  };
+
+  const executeFileDelete = async () => {
+    if (!pendingDelete || pendingDelete.type !== "file") {
       return;
     }
 
     try {
-      const token = localStorage.getItem("token");
+      setDeleteLoading(true);
 
-      const response = await fetch(
-        `${API_URL}/api/files/${fileId}`,
+      const response = await authenticatedFetch(
+        `${API_URL}/api/files/${pendingDelete.id}`,
         {
           method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
         }
       );
+
+      if (response.status === 401) {
+        return;
+      }
 
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(
-          data.message || "Delete failed."
-        );
+        setMessage(data.message || "Delete failed.");
         return;
       }
 
       setMessage(data.message);
 
+      setPendingDelete(null);
+
       fetchFiles(search);
+
       if (role === "admin" && showAdmin) {
         fetchAdminData();
       }
     } catch (error) {
       console.error("Delete error:", error);
-
       setMessage("Delete failed.");
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
   //Change Storage Teir
   const handleTierChange = async (fileId, newTier) => {
     try {
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
+      const response = await authenticatedFetch(
         `${API_URL}/api/files/${fileId}/tier`,
         {
           method: "PATCH",
-
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
           },
-
           body: JSON.stringify({
             tier: newTier,
           }),
         }
       );
+
+      if (response.status === 401) {
+        return;
+      }
 
       const data = await response.json();
 
@@ -403,16 +515,13 @@ function App() {
     try {
       setSavingFileDetails(true);
 
-      const token = localStorage.getItem("token");
-
       const headers = {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
       };
 
       // Rename
       if (editFileName.trim() !== editingFile.name) {
-        const response = await fetch(
+        const response = await authenticatedFetch(
           `${API_URL}/api/files/${editingFile.id}/rename`,
           {
             method: "PATCH",
@@ -423,6 +532,10 @@ function App() {
           }
         );
 
+        if (response.status === 401) {
+          return;
+        }
+
         const data = await response.json();
 
         if (!response.ok) {
@@ -432,7 +545,7 @@ function App() {
       }
 
       // Description + Category
-      const metadataResponse = await fetch(
+      const metadataResponse = await authenticatedFetch(
         `${API_URL}/api/files/${editingFile.id}/metadata`,
         {
           method: "PATCH",
@@ -443,6 +556,10 @@ function App() {
           }),
         }
       );
+
+      if (metadataResponse.status === 401) {
+        return;
+      }
 
       const metadataData = await metadataResponse.json();
 
@@ -456,7 +573,7 @@ function App() {
 
       // Visibility
       if (editVisibility !== editingFile.visibility) {
-        const visibilityResponse = await fetch(
+        const visibilityResponse = await authenticatedFetch(
           `${API_URL}/api/files/${editingFile.id}/visibility`,
           {
             method: "PATCH",
@@ -466,6 +583,10 @@ function App() {
             }),
           }
         );
+
+        if (visibilityResponse.status === 401) {
+          return;
+        }
 
         const visibilityData =
           await visibilityResponse.json();
@@ -481,7 +602,7 @@ function App() {
 
       // Storage tier
       if (editTier !== (editingFile.tier || "Hot")) {
-        const tierResponse = await fetch(
+        const tierResponse = await authenticatedFetch(
           `${API_URL}/api/files/${editingFile.id}/tier`,
           {
             method: "PATCH",
@@ -491,6 +612,10 @@ function App() {
             }),
           }
         );
+
+        if (tierResponse.status === 401) {
+          return;
+        }
 
         const tierData = await tierResponse.json();
 
@@ -518,21 +643,22 @@ function App() {
   // Admin Control
   const handleAdminVisibilityChange = async (fileId, visibility) => {
     try {
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
+      const response = await authenticatedFetch(
         `${API_URL}/api/admin/files/${fileId}/visibility`,
         {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
             visibility,
           }),
         }
       );
+
+      if (response.status === 401) {
+        return;
+      }
 
       const data = await response.json();
 
@@ -563,19 +689,20 @@ function App() {
   // Admin Role Change
   const handleAdminRoleChange = async (userId, role) => {
     try {
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
+      const response = await authenticatedFetch(
         `${API_URL}/api/admin/users/${userId}/role`,
         {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({ role }),
         }
       );
+
+      if (response.status === 401) {
+        return;
+      }
 
       const data = await response.json();
 
@@ -600,57 +727,72 @@ function App() {
   };
 
   // Admin User Deletion
-  const handleAdminUserDelete = async (userId, username) => {
-    if (
-      !window.confirm(
-        `Are you sure you want to delete user "${username}"? Their files will also be deleted.`
-      )
-    ) {
+  const handleAdminUserDelete = (userId, username) => {
+    setPendingDelete({
+      type: "user",
+      id: userId,
+      username,
+    });
+  };
+
+  const executeAdminUserDelete = async () => {
+    if (!pendingDelete || pendingDelete.type !== "user") {
       return;
     }
 
     try {
-      const token = localStorage.getItem("token");
+      setDeleteLoading(true);
 
-      const response = await fetch(
-        `${API_URL}/api/admin/users/${userId}`,
+      const response = await authenticatedFetch(
+        `${API_URL}/api/admin/users/${pendingDelete.id}`,
         {
           method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
         }
       );
+
+      if (response.status === 401) {
+        return;
+      }
 
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.message || "Could not delete user.");
+        setMessage(
+          data.message || "Could not delete user."
+        );
         return;
       }
 
       setMessage(data.message);
+
+      setPendingDelete(null);
+
       fetchAdminData();
     } catch (error) {
-      console.error("Admin user deletion error:", error);
+      console.error(
+        "Admin user deletion error:",
+        error
+      );
+
       setMessage("Could not delete user.");
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
   // Generate temporary sharing link
   const handleShare = async (fileId) => {
     try {
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
+      const response = await authenticatedFetch(
         `${API_URL}/api/files/${fileId}/share`,
         {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
         }
       );
+
+      if (response.status === 401) {
+        return;
+      }
 
       const data = await response.json();
 
@@ -673,26 +815,77 @@ function App() {
     }
   };
 
+  if (authChecking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-4 border-gray-200 border-t-blue-600"></div>
+          <p className="text-sm text-gray-500">
+            Checking your session...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (!username) {
-    return <Login onLogin={handleLogin} />;
+    return (
+      <>
+        {authMessage && (
+          <div className="fixed left-1/2 top-5 z-50 -translate-x-1/2 rounded-lg border border-amber-200 bg-amber-50 px-5 py-3 text-sm font-medium text-amber-800 shadow">
+            {authMessage}
+          </div>
+        )}
+
+        <Login onLogin={handleLogin} />
+      </>
+    );
   }
 
   // Admin Dashboard View
   if (showAdmin) {
     return (
-      <AdminDashboard
-        adminOverview={adminOverview}
-        adminUsers={adminUsers}
-        adminFiles={adminFiles}
-        adminLoading={adminLoading}
-        onBack={() => setShowAdmin(false)}
-        onRoleChange={handleAdminRoleChange}
-        onUserDelete={handleAdminUserDelete}
-        onVisibilityChange={handleAdminVisibilityChange}
-        onTierChange={handleTierChange}
-        onDownload={handleDownload}
-        onDelete={handleDelete}
-      />
+      <>
+        <AdminDashboard
+          adminOverview={adminOverview}
+          adminUsers={adminUsers}
+          adminFiles={adminFiles}
+          adminLoading={adminLoading}
+          onBack={() => setShowAdmin(false)}
+          onRoleChange={handleAdminRoleChange}
+          onUserDelete={handleAdminUserDelete}
+          onVisibilityChange={handleAdminVisibilityChange}
+          onTierChange={handleTierChange}
+          onDownload={handleDownload}
+          onDelete={handleDelete}
+        />
+
+        <ConfirmModal
+          open={pendingDelete !== null}
+          title={
+            pendingDelete?.type === "user"
+              ? "Delete User"
+              : "Delete File"
+          }
+          message={
+            pendingDelete?.type === "user"
+              ? `Are you sure you want to delete "${pendingDelete.username}"? All files owned by this user will also be permanently deleted.`
+              : `Are you sure you want to delete "${pendingDelete?.name}"? This file will be permanently deleted from Azure Blob Storage.`
+          }
+          confirmLabel="Delete"
+          onConfirm={
+            pendingDelete?.type === "user"
+              ? executeAdminUserDelete
+              : executeFileDelete
+          }
+          onCancel={() => {
+            if (!deleteLoading) {
+              setPendingDelete(null);
+            }
+          }}
+          loading={deleteLoading}
+        />
+      </>
     );
   }
 
@@ -790,6 +983,32 @@ function App() {
           onSave={handleSaveFileDetails}
           onClose={() => setEditingFile(null)}
           saving={savingFileDetails}
+        />
+
+        <ConfirmModal
+          open={pendingDelete !== null}
+          title={
+            pendingDelete?.type === "user"
+              ? "Delete User"
+              : "Delete File"
+          }
+          message={
+            pendingDelete?.type === "user"
+              ? `Are you sure you want to delete "${pendingDelete.username}"? All files owned by this user will also be permanently deleted.`
+              : `Are you sure you want to delete "${pendingDelete?.name}"? This file will be permanently deleted from Azure Blob Storage.`
+          }
+          confirmLabel="Delete"
+          onConfirm={
+            pendingDelete?.type === "user"
+              ? executeAdminUserDelete
+              : executeFileDelete
+          }
+          onCancel={() => {
+            if (!deleteLoading) {
+              setPendingDelete(null);
+            }
+          }}
+          loading={deleteLoading}
         />
 
       </div>

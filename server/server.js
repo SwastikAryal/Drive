@@ -69,7 +69,7 @@ const authenticateToken = (req, res, next) => {
 
   jwt.verify(token, process.env.JWT_SECRET, (error, user) => {
     if (error) {
-      return res.status(403).json({
+      return res.status(401).json({
         message: "Invalid or expired token",
       });
     }
@@ -198,6 +198,14 @@ app.post("/api/auth/login", async (req, res) => {
       message: "Login failed",
     });
   }
+});
+
+app.get("/api/auth/me", authenticateToken, (req, res) => {
+  res.json({
+    userId: req.user.userId,
+    username: req.user.username,
+    role: req.user.role,
+  });
 });
 
 const PORT = process.env.PORT || 5000;

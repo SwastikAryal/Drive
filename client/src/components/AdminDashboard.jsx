@@ -321,7 +321,7 @@ function AdminDashboard({
 
                                             <button
                                                 onClick={() =>
-                                                    onDownload(file.id)
+                                                    onDownload(file.id, file.name)
                                                 }
                                                 className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
                                             >
@@ -330,7 +330,7 @@ function AdminDashboard({
 
                                             <button
                                                 onClick={() =>
-                                                    onDelete(file.id)
+                                                    onDelete(file.id, file.name)
                                                 }
                                                 className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700"
                                             >
