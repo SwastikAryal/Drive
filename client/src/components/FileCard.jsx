@@ -2,6 +2,8 @@ function FileCard({
   file,
   onDownload,
   onShare,
+  onRename,
+  onMetadataChange,
   onTierChange,
   onDelete,
 }) {
@@ -27,11 +29,10 @@ function FileCard({
 
           {/* Visibility */}
           <span
-            className={`rounded-full px-2 py-1 text-xs font-medium ${
-              file.visibility === "public"
-                ? "bg-green-100 text-green-700"
-                : "bg-gray-100 text-gray-700"
-            }`}
+            className={`rounded-full px-2 py-1 text-xs font-medium ${file.visibility === "public"
+              ? "bg-green-100 text-green-700"
+              : "bg-gray-100 text-gray-700"
+              }`}
           >
             {file.visibility === "public"
               ? "Public"
@@ -57,31 +58,36 @@ function FileCard({
       <div className="mt-4 flex flex-wrap gap-2">
 
         <button
-          onClick={() =>
-            onDownload(file.id, file.name)
-          }
+          onClick={() => onDownload(file.id, file.name)}
           className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
         >
           Download
         </button>
 
         <button
-          onClick={() =>
-            onShare(file.id)
-          }
+          onClick={() => onShare(file.id)}
           className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
         >
           Share
         </button>
 
+        <button
+          onClick={() => onRename(file.id, file.name)}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+        >
+          Rename
+        </button>
+
+        <button
+          onClick={() => onMetadataChange( file, file.metadata?.description, file.metadata?.category)}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+        >
+          Details
+        </button>
+
         <select
           value={file.tier || "Hot"}
-          onChange={(event) =>
-            onTierChange(
-              file.id,
-              event.target.value
-            )
-          }
+          onChange={(event) => onTierChange(file.id, event.target.value)}
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
         >
           <option value="Hot">Hot</option>
@@ -91,9 +97,7 @@ function FileCard({
         </select>
 
         <button
-          onClick={() =>
-            onDelete(file.id)
-          }
+          onClick={() => onDelete(file.id)}
           className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-red-700"
         >
           Delete

@@ -4,6 +4,7 @@ import Header from "./components/Header";
 import AdminDashboard from "./components/AdminDashboard";
 import UploadSection from "./components/UploadSection";
 import SearchBar from "./components/SearchBar";
+import EditFileModal from "./components/EditFileModal";
 import FileList from "./components/FileList";
 import "./App.css";
 
@@ -22,6 +23,11 @@ function App() {
 
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("General");
+
+  const [editingFile, setEditingFile] = useState(null);
+  const [editDescription, setEditDescription] = useState("");
+  const [editCategory, setEditCategory] = useState("General");
+
   const [search, setSearch] = useState("");
   const [visibility, setVisibility] = useState("private");
   const [tier, setTier] = useState("Hot");
@@ -370,6 +376,97 @@ function App() {
     }
   };
 
+  // Rename file
+  const handleRename = async (fileId, currentName) => {
+    const newName = window.prompt(
+      "Enter a new file name:",
+      currentName
+    );
+
+    if (!newName || newName.trim() === currentName) {
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(
+        `${API_URL}/api/files/${fileId}/rename`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            name: newName.trim(),
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.message || "Could not rename file.");
+        return;
+      }
+
+      setMessage(data.message);
+      fetchFiles(search);
+    } catch (error) {
+      console.error("Rename error:", error);
+      setMessage("Could not rename file.");
+    }
+  };
+
+  // Metadata Update
+  const handleMetadataChange = (file, currentDescription, currentCategory) => {
+    setEditingFile(file);
+    setEditDescription(currentDescription || "");
+    setEditCategory(currentCategory || "General");
+  };
+
+  const handleSaveMetadata = async () => {
+    if (!editingFile) {
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(
+        `${API_URL}/api/files/${editingFile.id}/metadata`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            description: editDescription,
+            category: editCategory,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(
+          data.message || "Could not update file details."
+        );
+        return;
+      }
+
+      setMessage(data.message);
+      setEditingFile(null);
+      fetchFiles(search);
+    } catch (error) {
+      console.error("Metadata update error:", error);
+      setMessage("Could not update file details.");
+    }
+  };
+
   // Admin Control
   const handleAdminVisibilityChange = async (fileId, visibility) => {
     try {
@@ -454,6 +551,44 @@ function App() {
     }
   };
 
+  // Admin User Deletion
+  const handleAdminUserDelete = async (userId, username) => {
+    if (
+      !window.confirm(
+        `Are you sure you want to delete user "${username}"? Their files will also be deleted.`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(
+        `${API_URL}/api/admin/users/${userId}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.message || "Could not delete user.");
+        return;
+      }
+
+      setMessage(data.message);
+      fetchAdminData();
+    } catch (error) {
+      console.error("Admin user deletion error:", error);
+      setMessage("Could not delete user.");
+    }
+  };
+
   // Generate temporary sharing link
   const handleShare = async (fileId) => {
     try {
@@ -504,6 +639,7 @@ function App() {
         adminLoading={adminLoading}
         onBack={() => setShowAdmin(false)}
         onRoleChange={handleAdminRoleChange}
+        onUserDelete={handleAdminUserDelete}
         onVisibilityChange={handleAdminVisibilityChange}
         onTierChange={handleTierChange}
         onDownload={handleDownload}
@@ -581,15 +717,27 @@ function App() {
             files={files}
             onDownload={handleDownload}
             onShare={handleShare}
+            onRename={handleRename}
+            onMetadataChange={handleMetadataChange}
             onTierChange={handleTierChange}
             onDelete={handleDelete}
           />
         </div>
 
         {/* Footer */}
-        <p className="mt-6 text-center text-sm text-gray-400">
-          Powered by React, Node.js and Azure Blob Storage
-        </p>
+        <footer className="mt-8 text-center text-sm text-gray-500">
+          Cloud File Manager • Azure Blob Storage
+        </footer>
+
+        <EditFileModal
+          file={editingFile}
+          description={editDescription}
+          setDescription={setEditDescription}
+          category={editCategory}
+          setCategory={setEditCategory}
+          onSave={handleSaveMetadata}
+          onClose={() => setEditingFile(null)}
+        />
 
       </div>
     </div>

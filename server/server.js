@@ -521,6 +521,136 @@ app.patch("/api/files/:id/tier", authenticateToken, async (req, res) => {
 }
 );
 
+app.patch("/api/files/:id/rename", authenticateToken, async (req, res) => {
+  try {
+    const files = getFiles();
+
+    const file = files.find(
+      (item) => item.id === req.params.id
+    );
+
+    if (!file) {
+      return res.status(404).json({
+        message: "File not found",
+      });
+    }
+
+    if (
+      file.ownerId !== req.user.userId &&
+      req.user.role !== "admin"
+    ) {
+      return res.status(403).json({
+        message: "You do not have permission to rename this file",
+      });
+    }
+
+    const { name } = req.body;
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({
+        message: "File name is required",
+      });
+    }
+
+    const newName = name.trim();
+
+    if (newName.length > 255) {
+      return res.status(400).json({
+        message: "File name is too long",
+      });
+    }
+
+    const updatedFiles = files.map((item) => {
+      if (item.id === file.id) {
+        return {
+          ...item,
+          originalName: newName,
+        };
+      }
+
+      return item;
+    });
+
+    saveFiles(updatedFiles);
+
+    res.json({
+      message: "File renamed successfully",
+      fileName: newName,
+    });
+  } catch (error) {
+    console.error(
+      "Rename file error:",
+      error.message
+    );
+
+    res.status(500).json({
+      message: "Failed to rename file",
+    });
+  }
+}
+);
+
+app.patch("/api/files/:id/metadata", authenticateToken, async (req, res) => {
+  try {
+    const files = getFiles();
+
+    const file = files.find(
+      (item) => item.id === req.params.id
+    );
+
+    if (!file) {
+      return res.status(404).json({
+        message: "File not found",
+      });
+    }
+
+    if (
+      file.ownerId !== req.user.userId &&
+      req.user.role !== "admin"
+    ) {
+      return res.status(403).json({
+        message: "You do not have permission to edit this file",
+      });
+    }
+
+    const { description, category } = req.body;
+
+    const updatedFiles = files.map((item) => {
+      if (item.id === file.id) {
+        return {
+          ...item,
+          description:
+            description !== undefined
+              ? description.trim()
+              : item.description,
+          category:
+            category !== undefined
+              ? category.trim()
+              : item.category,
+        };
+      }
+
+      return item;
+    });
+
+    saveFiles(updatedFiles);
+
+    res.json({
+      message: "File details updated successfully",
+    });
+  } catch (error) {
+    console.error(
+      "Update metadata error:",
+      error.message
+    );
+
+    res.status(500).json({
+      message: "Failed to update file details",
+    });
+  }
+}
+);
+
 app.delete("/api/files/:id", authenticateToken, async (req, res) => {
   try {
     const file = findFileRecord(req.params.id);

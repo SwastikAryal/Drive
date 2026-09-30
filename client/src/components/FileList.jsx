@@ -17,6 +17,8 @@ function FileList({
   files,
   onDownload,
   onShare,
+  onRename,
+  onMetadataChange,
   onTierChange,
   onDelete,
 }) {
@@ -39,12 +41,11 @@ function FileList({
       {files.map((file) => (
         <FileCard
           key={file.id || file.name}
-          file={{
-            ...file,
-            sizeFormatted: formatFileSize(file.size),
-          }}
+          file={{...file, sizeFormatted: formatFileSize(file.size),}}
           onDownload={onDownload}
           onShare={onShare}
+          onRename={onRename}
+          onMetadataChange={onMetadataChange}
           onTierChange={onTierChange}
           onDelete={onDelete}
         />
