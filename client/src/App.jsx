@@ -4,6 +4,7 @@ import Header from "./components/Header";
 import AdminDashboard from "./components/AdminDashboard";
 import UploadSection from "./components/UploadSection";
 import SearchBar from "./components/SearchBar";
+import StorageUsage from "./components/StorageUsage";
 import EditFileModal from "./components/EditFileModal";
 import ConfirmModal from "./components/ConfirmModal";
 import PreviewModal from "./components/PreviewModal";
@@ -24,6 +25,8 @@ function App() {
 
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+
+  const [storageUsage, setStorageUsage] = useState(null);
 
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("General");
@@ -131,6 +134,40 @@ function App() {
     }
   };
 
+  // Get storage usage from backend
+  const fetchStorageUsage = async () => {
+    try {
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(
+        `${API_URL}/api/storage/usage`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(
+          data.message || "Could not load storage usage."
+        );
+        return;
+      }
+
+      setStorageUsage(data);
+    } catch (error) {
+      console.error(
+        "Storage usage error:",
+        error
+      );
+
+      setMessage("Could not load storage usage.");
+    }
+  };
+
   // Session check on page load
   useEffect(() => {
     const checkSession = async () => {
@@ -178,6 +215,7 @@ function App() {
   useEffect(() => {
     if (!authChecking && username) {
       fetchFiles();
+      fetchStorageUsage();
     }
   }, [authChecking, username]);
 
@@ -272,6 +310,7 @@ function App() {
   // Refresh data after certain actions
   const refreshData = async () => {
     await fetchFiles(search);
+    await fetchStorageUsage();
 
     if (role === "admin") {
       await fetchAdminData();
@@ -657,7 +696,7 @@ function App() {
   const handleAdminVisibilityChange = async (fileId, visibility) => {
     try {
       const response = await authenticatedFetch(
-        `${API_URL}/api/admin/files/${fileId}/visibility`,
+        `${API_URL}/api/files/${fileId}/visibility`,
         {
           method: "PATCH",
           headers: {
@@ -917,6 +956,11 @@ function App() {
             setShowAdmin(!showAdmin);
           }}
           showAdmin={showAdmin}
+        />
+
+        {/* Storage Usage Card */}
+        <StorageUsage
+          storageUsage={storageUsage}
         />
 
         {/* Upload Card */}

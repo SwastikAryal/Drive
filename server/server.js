@@ -244,6 +244,35 @@ app.post("/api/upload", authenticateToken, upload.single("file"), async (req, re
       });
     }
 
+    // Check storage quota before uploading
+    const files = getFiles();
+
+    const userFiles = files.filter(
+      (file) => file.ownerId === req.user.userId
+    );
+
+    const usedBytes = userFiles.reduce(
+      (total, file) => total + Number(file.size || 0),
+      0
+    );
+
+    const quotaBytes = 10 * 1024 * 1024 * 1024;
+
+    const incomingFileSize = req.file.size;
+
+    if (usedBytes + incomingFileSize > quotaBytes) {
+      return res.status(413).json({
+        message:
+          "Storage quota exceeded. You do not have enough storage space for this file.",
+        usedBytes,
+        quotaBytes,
+        remainingBytes: Math.max(
+          quotaBytes - usedBytes,
+          0
+        ),
+      });
+    }
+
     const description = req.body.description || "";
     const category = req.body.category || "General";
     const visibility = req.body.visibility || "private";
@@ -271,8 +300,6 @@ app.post("/api/upload", authenticateToken, upload.single("file"), async (req, re
       metadata,
       tier,
     });
-
-    const files = getFiles();
 
     const fileRecord = {
       id: fileId,
@@ -387,6 +414,45 @@ app.get("/api/files", authenticateToken, async (req, res) => {
 }
 );
 
+app.get("/api/storage/usage", authenticateToken, async (req, res) => {
+  try {
+    const files = getFiles();
+
+    const userFiles = files.filter(
+      (file) => file.ownerId === req.user.userId
+    );
+
+    const usedBytes = userFiles.reduce(
+      (total, file) => total + Number(file.size || 0),
+      0
+    );
+
+    const quotaBytes = 10 * 1024 * 1024 * 1024; // 10 GB
+
+    const remainingBytes = Math.max(
+      quotaBytes - usedBytes,
+      0
+    );
+
+    res.json({
+      usedBytes,
+      quotaBytes,
+      remainingBytes,
+      fileCount: userFiles.length,
+    });
+  } catch (error) {
+    console.error(
+      "Storage usage error:",
+      error.message
+    );
+
+    res.status(500).json({
+      message: "Failed to calculate storage usage",
+    });
+  }
+}
+);
+
 app.get("/api/files/:id/download", authenticateToken, async (req, res) => {
   try {
     const file = findFileRecord(req.params.id);
@@ -447,7 +513,7 @@ app.get("/api/files/:id/download", authenticateToken, async (req, res) => {
   }
 }
 );
- // File preview endpoint
+// File preview endpoint
 app.get("/api/files/:id/preview", authenticateToken, async (req, res) => {
   try {
     const files = getFiles();
@@ -907,57 +973,6 @@ app.patch("/api/files/:id/visibility", authenticateToken, async (req, res) => {
 
     res.status(500).json({
       message: "Failed to update file visibility",
-    });
-  }
-}
-);
-
-// Admin Visibility Endpoint
-app.patch("/api/admin/files/:id/visibility", authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const file = findFileRecord(req.params.id);
-
-    if (!file) {
-      return res.status(404).json({
-        message: "File not found",
-      });
-    }
-
-    const { visibility } = req.body;
-
-    if (!["private", "public"].includes(visibility)) {
-      return res.status(400).json({
-        message: "Visibility must be private or public",
-      });
-    }
-
-    const files = getFiles();
-
-    const updatedFiles = files.map((item) => {
-      if (item.id === file.id) {
-        return {
-          ...item,
-          visibility,
-        };
-      }
-
-      return item;
-    });
-
-    saveFiles(updatedFiles);
-
-    res.json({
-      message: `File visibility changed to ${visibility}`,
-      visibility,
-    });
-  } catch (error) {
-    console.error(
-      "Admin visibility error:",
-      error.message
-    );
-
-    res.status(500).json({
-      message: "Failed to change file visibility",
     });
   }
 }
