@@ -19,6 +19,7 @@ function FileList({
   onShare,
   onEdit,
   onDelete,
+  onPreview,
 }) {
   if (files.length === 0) {
     return (
@@ -44,6 +45,7 @@ function FileList({
           onShare={onShare}
           onEdit={onEdit}
           onDelete={onDelete}
+          onPreview={onPreview}
         />
       ))}
     </div>

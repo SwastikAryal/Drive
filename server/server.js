@@ -447,6 +447,66 @@ app.get("/api/files/:id/download", authenticateToken, async (req, res) => {
   }
 }
 );
+ // File preview endpoint
+app.get("/api/files/:id/preview", authenticateToken, async (req, res) => {
+  try {
+    const files = getFiles();
+
+    const file = files.find(
+      (item) => item.id === req.params.id
+    );
+
+    if (!file) {
+      return res.status(404).json({
+        message: "File not found",
+      });
+    }
+
+    const isOwner = file.ownerId === req.user.userId;
+    const isAdmin = req.user.role === "admin";
+    const isPublic = file.visibility === "public";
+
+    if (!isOwner && !isAdmin && !isPublic) {
+      return res.status(403).json({
+        message: "You do not have permission to preview this file",
+      });
+    }
+
+    const blobClient = containerClient.getBlobClient(
+      file.blobName
+    );
+
+    const exists = await blobClient.exists();
+
+    if (!exists) {
+      return res.status(404).json({
+        message: "File does not exist in Azure Blob Storage",
+      });
+    }
+
+    const downloadResponse = await blobClient.download();
+
+    res.setHeader(
+      "Content-Type",
+      downloadResponse.contentType ||
+      file.contentType ||
+      "application/octet-stream"
+    );
+
+    res.setHeader(
+      "Content-Disposition",
+      "inline"
+    );
+
+    downloadResponse.readableStreamBody.pipe(res);
+  } catch (error) {
+    console.error("Preview error:", error.message);
+
+    res.status(500).json({
+      message: "Failed to preview file",
+    });
+  }
+});
 
 app.patch("/api/files/:id/tier", authenticateToken, async (req, res) => {
   try {

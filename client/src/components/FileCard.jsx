@@ -4,6 +4,7 @@ function FileCard({
   onShare,
   onEdit,
   onDelete,
+  onPreview,
 }) {
   return (
     <div className="flex flex-col gap-4 rounded-lg border border-gray-200 p-4 transition hover:shadow-sm sm:flex-row sm:items-center sm:justify-between">

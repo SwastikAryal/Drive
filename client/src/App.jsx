@@ -6,6 +6,7 @@ import UploadSection from "./components/UploadSection";
 import SearchBar from "./components/SearchBar";
 import EditFileModal from "./components/EditFileModal";
 import ConfirmModal from "./components/ConfirmModal";
+import PreviewModal from "./components/PreviewModal";
 import FileList from "./components/FileList";
 import "./App.css";
 
@@ -34,6 +35,8 @@ function App() {
   const [editTier, setEditTier] = useState("Hot");
   const [savingFileDetails, setSavingFileDetails] = useState(false);
   const [editVisibility, setEditVisibility] = useState("private");
+
+  const [previewFile, setPreviewFile] = useState(null);
 
   const [search, setSearch] = useState("");
   const [visibility, setVisibility] = useState("private");
@@ -266,6 +269,15 @@ function App() {
     }
   };
 
+  // Refresh data after certain actions
+  const refreshData = async () => {
+    await fetchFiles(search);
+
+    if (role === "admin") {
+      await fetchAdminData();
+    }
+  };
+
   // Upload file
   const handleUpload = () => {
     if (!selectedFile) {
@@ -306,7 +318,7 @@ function App() {
       }
     });
 
-    xhr.addEventListener("load", () => {
+    xhr.addEventListener("load", async () => {
       try {
         const data = JSON.parse(xhr.responseText);
 
@@ -331,7 +343,7 @@ function App() {
 
         document.getElementById("fileInput").value = "";
 
-        fetchFiles();
+        await refreshData();
       } catch (error) {
         console.error("Upload response error:", error);
         setMessage("Upload failed.");
@@ -435,11 +447,7 @@ function App() {
 
       setPendingDelete(null);
 
-      fetchFiles(search);
-
-      if (role === "admin" && showAdmin) {
-        fetchAdminData();
-      }
+      await refreshData();
     } catch (error) {
       console.error("Delete error:", error);
       setMessage("Delete failed.");
@@ -479,7 +487,7 @@ function App() {
 
       setMessage(data.message);
 
-      fetchFiles(search);
+      await refreshData();
     } catch (error) {
       console.error(
         "Tier change error:",
@@ -500,6 +508,11 @@ function App() {
     setEditCategory(file.metadata?.category || "General");
     setEditVisibility(file.visibility || "private");
     setEditTier(file.tier || "Hot");
+  };
+
+  // File Preview
+  const handlePreviewFile = (file) => {
+    setPreviewFile(file);
   };
 
   const handleSaveFileDetails = async () => {
@@ -631,7 +644,7 @@ function App() {
       setMessage("File updated successfully.");
       setEditingFile(null);
 
-      fetchFiles(search);
+      await refreshData();
     } catch (error) {
       console.error("File update error:", error);
       setMessage("Could not update file.");
@@ -672,8 +685,7 @@ function App() {
 
       setMessage(data.message);
 
-      fetchAdminData();
-      fetchFiles(search);
+      await refreshData();
     } catch (error) {
       console.error(
         "Admin visibility error:",
@@ -767,7 +779,7 @@ function App() {
 
       setPendingDelete(null);
 
-      fetchAdminData();
+      await refreshData();
     } catch (error) {
       console.error(
         "Admin user deletion error:",
@@ -960,6 +972,7 @@ function App() {
             onShare={handleShare}
             onEdit={handleEditFile}
             onDelete={handleDelete}
+            onPreview={handlePreviewFile}
           />
         </div>
 
@@ -982,6 +995,7 @@ function App() {
           setTier={setEditTier}
           onSave={handleSaveFileDetails}
           onClose={() => setEditingFile(null)}
+          onPreview={handlePreviewFile}
           saving={savingFileDetails}
         />
 
@@ -1010,6 +1024,13 @@ function App() {
           }}
           loading={deleteLoading}
         />
+
+        {previewFile && (
+          <PreviewModal
+            file={previewFile}
+            onClose={() => setPreviewFile(null)}
+          />
+        )}
 
       </div>
     </div>

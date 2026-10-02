@@ -12,6 +12,7 @@ function EditFileModal({
     setTier,
     onSave,
     onClose,
+    onPreview,
     saving,
 }) {
     if (!file) {
@@ -133,22 +134,32 @@ function EditFileModal({
                     </div>
                 </div>
 
-                <div className="mt-6 flex justify-end gap-3">
+                <div className="mt-6 flex items-center justify-between">
                     <button
-                        onClick={onClose}
-                        disabled={saving}
-                        className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+                        type="button"
+                        onClick={() => onPreview(file)}
+                        className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
                     >
-                        Cancel
+                        Preview
                     </button>
 
-                    <button
-                        onClick={onSave}
-                        disabled={saving}
-                        className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                        {saving ? "Saving..." : "Save Changes"}
-                    </button>
+                    <div className="flex justify-end gap-3">
+                        <button
+                            onClick={onClose}
+                            disabled={saving}
+                            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+                        >
+                            Cancel
+                        </button>
+
+                        <button
+                            onClick={onSave}
+                            disabled={saving}
+                            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            {saving ? "Saving..." : "Save Changes"}
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
