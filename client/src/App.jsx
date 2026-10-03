@@ -9,11 +9,23 @@ import EditFileModal from "./components/EditFileModal";
 import ConfirmModal from "./components/ConfirmModal";
 import PreviewModal from "./components/PreviewModal";
 import FileList from "./components/FileList";
-import "./App.css";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
 function App() {
+  const getInitialTheme = () => {
+    const savedTheme = localStorage.getItem("theme");
+
+    if (savedTheme === "light" || savedTheme === "dark") {
+      return savedTheme;
+    }
+
+    return window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  };
+
+  const [theme, setTheme] = useState(getInitialTheme);
   const [files, setFiles] = useState([]);
   const [selectedFile, setSelectedFile] = useState(null);
   const [message, setMessage] = useState("");
@@ -53,6 +65,15 @@ function App() {
 
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+
+  // Apply the selected theme to the document
+  useEffect(() => {
+    const root = document.documentElement;
+
+    root.classList.toggle("dark", theme === "dark");
+
+    localStorage.setItem("theme", theme);
+  }, [theme]);
 
   // Handle user login
   const handleLogin = (loggedInUsername, loggedInRole) => {
@@ -371,18 +392,24 @@ function App() {
           return;
         }
 
-        setMessage("File uploaded successfully!");
-
         setSelectedFile(null);
         setDescription("");
         setCategory("General");
+        setVisibility("private");
         setTier("Hot");
         setSearch("");
         setUploadProgress(100);
 
-        document.getElementById("fileInput").value = "";
+        const fileInput = document.getElementById("fileInput");
+
+        if (fileInput) {
+          fileInput.value = "";
+        }
 
         await refreshData();
+
+        setMessage("File uploaded successfully!");
+
       } catch (error) {
         console.error("Upload response error:", error);
         setMessage("Upload failed.");
@@ -536,6 +563,43 @@ function App() {
       setMessage(
         "Could not change storage tier."
       );
+    }
+  };
+
+  // Change Category
+  const handleCategoryChange = async (fileId, newCategory) => {
+    try {
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(
+        `${API_URL}/api/files/${fileId}/category`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            category: newCategory,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (response.status === 401) {
+        handleSessionExpired();
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to update category.");
+      }
+
+      await refreshData();
+    } catch (error) {
+      console.error("Category update error:", error);
+      setMessage(error.message || "Failed to update category.");
     }
   };
 
@@ -868,10 +932,10 @@ function App() {
 
   if (authChecking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-slate-900 transition-colors dark:bg-[#0f1115] dark:text-slate-100">
         <div className="text-center">
-          <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-4 border-gray-200 border-t-blue-600"></div>
-          <p className="text-sm text-gray-500">
+          <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-blue-600 dark:border-slate-700 dark:border-t-blue-400"></div>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             Checking your session...
           </p>
         </div>
@@ -888,7 +952,15 @@ function App() {
           </div>
         )}
 
-        <Login onLogin={handleLogin} />
+        <Login
+          onLogin={handleLogin}
+          theme={theme}
+          onThemeToggle={() =>
+            setTheme((currentTheme) =>
+              currentTheme === "dark" ? "light" : "dark"
+            )
+          }
+        />
       </>
     );
   }
@@ -905,6 +977,7 @@ function App() {
           onBack={() => setShowAdmin(false)}
           onRoleChange={handleAdminRoleChange}
           onUserDelete={handleAdminUserDelete}
+          onCategoryChange={handleCategoryChange}
           onVisibilityChange={handleAdminVisibilityChange}
           onTierChange={handleTierChange}
           onDownload={handleDownload}
@@ -941,8 +1014,8 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-100 px-4 py-8 sm:px-6">
-      <div className="mx-auto max-w-5xl">
+    <div className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 transition-colors dark:bg-[#0f1115] dark:text-slate-100 sm:px-6 sm:py-8">
+      <div className="mx-auto w-full max-w-5xl">
 
         {/* Header */}
         <Header
@@ -953,9 +1026,16 @@ function App() {
             if (!showAdmin) {
               fetchAdminData();
             }
+
             setShowAdmin(!showAdmin);
           }}
           showAdmin={showAdmin}
+          theme={theme}
+          onThemeToggle={() =>
+            setTheme((currentTheme) =>
+              currentTheme === "dark" ? "light" : "dark"
+            )
+          }
         />
 
         {/* Storage Usage Card */}
@@ -975,32 +1055,32 @@ function App() {
           setVisibility={setVisibility}
           tier={tier}
           setTier={setTier}
-          handleUpload={handleUpload}
+          onUpload={handleUpload}
           uploading={uploading}
           uploadProgress={uploadProgress}
         />
 
         {/* Message */}
         {message && (
-          <div className="mb-6 rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm text-blue-700">
+          <div className="mb-6 rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-700 transition-colors dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300">
             {message}
           </div>
         )}
 
         {/* Files Card */}
-        <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-colors dark:border-slate-800 dark:bg-slate-900 sm:p-6">
           <div className="mb-5 flex items-center justify-between">
             <div>
-              <h2 className="text-xl font-semibold text-gray-900">
+              <h2 className="text-xl font-semibold text-slate-950 dark:text-slate-100">
                 Uploaded Files
               </h2>
 
-              <p className="mt-1 text-sm text-gray-500">
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 Files currently stored in your Azure Blob container.
               </p>
             </div>
 
-            <span className="rounded-full bg-gray-100 px-3 py-1 text-sm font-medium text-gray-600">
+            <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
               {files.length} {files.length === 1 ? "file" : "files"}
             </span>
           </div>
@@ -1021,7 +1101,7 @@ function App() {
         </div>
 
         {/* Footer */}
-        <footer className="mt-8 text-center text-sm text-gray-500">
+        <footer className="mt-8 pb-4 text-center text-sm text-slate-500 dark:text-slate-500">
           Cloud File Manager • Azure Blob Storage
         </footer>
 

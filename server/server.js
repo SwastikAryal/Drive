@@ -978,6 +978,72 @@ app.patch("/api/files/:id/visibility", authenticateToken, async (req, res) => {
 }
 );
 
+// Update Category Endpoint
+app.patch("/api/files/:id/category", authenticateToken, async (req, res) => {
+  try {
+    const { category } = req.body;
+
+    const allowedCategories = [
+      "General",
+      "Documents",
+      "Images",
+      "Videos",
+      "Audio",
+      "Projects",
+      "Work",
+      "Personal",
+    ];
+
+    if (!allowedCategories.includes(category)) {
+      return res.status(400).json({
+        message: "Invalid category.",
+      });
+    }
+
+    const files = getFiles();
+
+    const fileIndex = files.findIndex(
+      (file) => file.id === req.params.id
+    );
+
+    if (fileIndex === -1) {
+      return res.status(404).json({
+        message: "File not found.",
+      });
+    }
+
+    const file = files[fileIndex];
+
+    const isOwner = file.ownerId === req.user.userId;
+    const isAdmin = req.user.role === "admin";
+
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({
+        message: "You do not have permission to modify this file.",
+      });
+    }
+
+    file.metadata = {
+      ...(file.metadata || {}),
+      category,
+    };
+
+    saveFiles(files);
+
+    res.json({
+      message: "File category updated successfully.",
+      file,
+    });
+  } catch (error) {
+    console.error("Category update error:", error);
+
+    res.status(500).json({
+      message: "Failed to update file category.",
+    });
+  }
+}
+);
+
 // Admin Role Change Endpoint
 app.patch("/api/admin/users/:id/role", authenticateToken, requireAdmin, async (req, res) => {
   try {
