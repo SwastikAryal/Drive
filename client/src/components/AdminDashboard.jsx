@@ -1,39 +1,658 @@
-const CATEGORY_OPTIONS = [
-    "General",
-    "Documents",
-    "Images",
-    "Videos",
-    "Audio",
-    "Other",
-];
-
-const TIER_OPTIONS = ["Hot", "Cool", "Cold", "Archive"];
+import { useEffect, useState } from "react";
+import {
+    Users,
+    Files,
+    HardDrive,
+    Flame,
+    Snowflake,
+    Archive,
+    Download,
+    Trash2,
+    Home,
+    LayoutDashboard,
+    User,
+    ShieldCheck,
+    Moon,
+    Sun,
+    Search,
+    ChevronDown,
+} from "lucide-react";
 
 function formatBytes(bytes = 0) {
-    if (!bytes) return "0 Bytes";
+    if (!bytes) {
+        return "0 Bytes";
+    }
 
     const units = ["Bytes", "KB", "MB", "GB", "TB"];
-    const index = Math.min(
-        Math.floor(Math.log(bytes) / Math.log(1024)),
-        units.length - 1
+
+    const index = Math.floor(
+        Math.log(bytes) / Math.log(1024)
     );
 
-    return `${(bytes / Math.pow(1024, index)).toFixed(2)} ${units[index]}`;
+    return `${parseFloat(
+        (bytes / Math.pow(1024, index)).toFixed(2)
+    )} ${units[index]}`;
 }
 
-function CategorySelect({ value, onChange }) {
+function formatDate(date) {
+    if (!date) {
+        return "—";
+    }
+
+    return new Date(date).toLocaleDateString(
+        undefined,
+        {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+        }
+    );
+}
+
+function StatCard({
+    icon: Icon,
+    label,
+    value,
+    description,
+}) {
     return (
-        <select
-            value={value || "General"}
-            onChange={(event) => onChange(event.target.value)}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-        >
-            {CATEGORY_OPTIONS.map((category) => (
-                <option key={category} value={category}>
-                    {category}
-                </option>
-            ))}
-        </select>
+        <div className="min-w-0">
+            <div className="flex items-start gap-4">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    <Icon size={20} strokeWidth={1.8} />
+                </div>
+
+                <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                        {label}
+                    </p>
+
+                    <p className="mt-1 text-2xl font-bold tracking-tight text-slate-950 dark:text-white">
+                        {value}
+                    </p>
+
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-500">
+                        {description}
+                    </p>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function TierCard({
+    icon: Icon,
+    name,
+    count,
+    description,
+}) {
+    return (
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+            <div className="flex items-center justify-between">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-slate-600 shadow-sm dark:bg-slate-900 dark:text-slate-300">
+                    <Icon size={17} />
+                </div>
+
+                <span className="text-2xl font-bold text-slate-950 dark:text-white">
+                    {count}
+                </span>
+            </div>
+
+            <p className="mt-4 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {name}
+            </p>
+
+            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                {description}
+            </p>
+        </div>
+    );
+}
+
+function OverviewPage({ adminOverview }) {
+    const tierCounts = adminOverview.tierCounts || {};
+
+    return (
+        <>
+            {/* Overview */}
+            <section className="border-b border-slate-200 py-7 dark:border-slate-800">
+                <div className="mb-5">
+                    <h2 className="text-lg font-semibold text-slate-950 dark:text-white">
+                        Overview
+                    </h2>
+
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                        A quick view of the entire file manager.
+                    </p>
+                </div>
+
+                <div className="grid gap-6 sm:grid-cols-3">
+                    <StatCard
+                        icon={Users}
+                        label="Total Users"
+                        value={adminOverview.totalUsers}
+                        description="Registered accounts"
+                    />
+
+                    <StatCard
+                        icon={Files}
+                        label="Total Files"
+                        value={adminOverview.totalFiles}
+                        description="Files in the system"
+                    />
+
+                    <StatCard
+                        icon={HardDrive}
+                        label="Storage Used"
+                        value={formatBytes(
+                            adminOverview.totalStorage
+                        )}
+                        description="Across all users"
+                    />
+                </div>
+            </section>
+
+            {/* Storage tiers */}
+            <section className="py-7">
+                <div className="mb-5">
+                    <h2 className="text-lg font-semibold text-slate-950 dark:text-white">
+                        Storage Tiers
+                    </h2>
+
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                        Distribution of files across Azure storage tiers.
+                    </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <TierCard
+                        icon={Flame}
+                        name="Hot"
+                        count={tierCounts.Hot || 0}
+                        description="Frequently accessed files."
+                    />
+
+                    <TierCard
+                        icon={Snowflake}
+                        name="Cool"
+                        count={tierCounts.Cool || 0}
+                        description="Less frequently accessed files."
+                    />
+
+                    <TierCard
+                        icon={Snowflake}
+                        name="Cold"
+                        count={tierCounts.Cold || 0}
+                        description="Rarely accessed files."
+                    />
+
+                    <TierCard
+                        icon={Archive}
+                        name="Archive"
+                        count={tierCounts.Archive || 0}
+                        description="Long-term storage files."
+                    />
+                </div>
+            </section>
+        </>
+    );
+}
+
+function UsersPage({ adminUsers, onRoleChange, onUserDelete }) {
+    return (
+        <section className="py-7">
+            <div className="mb-5 flex items-end justify-between gap-4">
+                <div>
+                    <h2 className="text-lg font-semibold text-slate-950 dark:text-white">
+                        Users
+                    </h2>
+
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                        Manage registered users and their roles.
+                    </p>
+                </div>
+
+                <span className="text-sm text-slate-500 dark:text-slate-400">
+                    {adminUsers.length}{" "}
+                    {adminUsers.length === 1
+                        ? "user"
+                        : "users"}
+                </span>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                <table className="w-full min-w-[760px] text-left">
+                    <thead className="bg-slate-50 dark:bg-slate-950">
+                        <tr className="border-b border-slate-200 dark:border-slate-800">
+                            <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                User
+                            </th>
+
+                            <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                Role
+                            </th>
+
+                            <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                Files
+                            </th>
+
+                            <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                Storage
+                            </th>
+
+                            <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                Actions
+                            </th>
+                        </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                        {adminUsers.length === 0 ? (
+                            <tr>
+                                <td
+                                    colSpan="5"
+                                    className="px-5 py-12 text-center text-sm text-slate-500 dark:text-slate-400"
+                                >
+                                    No users found.
+                                </td>
+                            </tr>
+                        ) : (
+                            adminUsers.map((user) => (
+                                <tr
+                                    key={user.id}
+                                    className="bg-white transition hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800/50"
+                                >
+                                    <td className="px-5 py-4">
+                                        <div className="flex items-center gap-3">
+                                            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                                <User size={16} />
+                                            </div>
+
+                                            <div>
+                                                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                                    {user.username}
+                                                </p>
+
+                                                <p className="mt-0.5 text-xs text-slate-500">
+                                                    ID: {user.id}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <td className="px-5 py-4">
+                                        <select
+                                            value={user.role}
+                                            onChange={(event) =>
+                                                onRoleChange(
+                                                    user.id,
+                                                    event.target.value
+                                                )
+                                            }
+                                            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                                        >
+                                            <option value="user">
+                                                User
+                                            </option>
+
+                                            <option value="admin">
+                                                Admin
+                                            </option>
+                                        </select>
+                                    </td>
+
+                                    <td className="px-5 py-4 text-sm text-slate-600 dark:text-slate-300">
+                                        {user.fileCount}
+                                    </td>
+
+                                    <td className="px-5 py-4 text-sm text-slate-600 dark:text-slate-300">
+                                        {formatBytes(
+                                            user.storageUsed
+                                        )}
+                                    </td>
+
+                                    <td className="px-5 py-4 text-right">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                onUserDelete(
+                                                    user.id,
+                                                    user.username
+                                                )
+                                            }
+                                            className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30"
+                                        >
+                                            <Trash2 size={15} />
+                                            Delete
+                                        </button>
+                                    </td>
+                                </tr>
+                            ))
+                        )}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    );
+}
+
+function FilesPage({
+    adminFiles,
+    onVisibilityChange,
+    onTierChange,
+    onDownload,
+    onDelete,
+}) {
+    const [search, setSearch] = useState("");
+    const [sortBy, setSortBy] = useState("date");
+
+    const filteredFiles = [...adminFiles]
+        .filter((file) => {
+            const term = search.toLowerCase().trim();
+
+            if (!term) {
+                return true;
+            }
+
+            return (
+                String(file.name || "")
+                    .toLowerCase()
+                    .includes(term) ||
+                String(file.owner || "")
+                    .toLowerCase()
+                    .includes(term) ||
+                String(file.description || "")
+                    .toLowerCase()
+                    .includes(term) ||
+                String(file.category || "")
+                    .toLowerCase()
+                    .includes(term)
+            );
+        })
+        .sort((a, b) => {
+            if (sortBy === "name") {
+                return String(a.name || "").localeCompare(
+                    String(b.name || "")
+                );
+            }
+
+            if (sortBy === "size") {
+                return (b.size || 0) - (a.size || 0);
+            }
+
+            return (
+                new Date(b.createdAt) - new Date(a.createdAt)
+            );
+        });
+
+    return (
+        <section className="py-7">
+            <div className="mb-5">
+                <h2 className="text-lg font-semibold text-slate-950 dark:text-white">
+                    All Files
+                </h2>
+
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    View and manage every file uploaded by every user.
+                </p>
+            </div>
+
+            {/* File controls */}
+            <div className="mb-5 flex flex-col gap-3 sm:flex-row">
+                <div className="relative min-w-0 flex-1">
+                    <Search
+                        size={17}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    />
+
+                    <input
+                        type="text"
+                        value={search}
+                        onChange={(event) =>
+                            setSearch(event.target.value)
+                        }
+                        placeholder="Search files, users, descriptions or categories..."
+                        className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    />
+                </div>
+
+                <div className="relative">
+                    <select
+                        value={sortBy}
+                        onChange={(event) =>
+                            setSortBy(event.target.value)
+                        }
+                        className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2.5 pl-4 pr-10 text-sm font-medium text-slate-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 sm:w-40"
+                    >
+                        <option value="date">Newest</option>
+
+                        <option value="name">Name</option>
+
+                        <option value="size">Largest</option>
+                    </select>
+
+                    <ChevronDown
+                        size={16}
+                        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    />
+                </div>
+            </div>
+
+            {/* File table */}
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                <table className="w-full min-w-[1150px] text-left">
+                    <thead className="bg-slate-50 dark:bg-slate-950">
+                        <tr className="border-b border-slate-200 dark:border-slate-800">
+                            <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                File
+                            </th>
+
+                            <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                Owner
+                            </th>
+
+                            <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                Description
+                            </th>
+
+                            <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                Category
+                            </th>
+
+                            <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                Date
+                            </th>
+
+                            <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                Visibility
+                            </th>
+
+                            <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                Tier
+                            </th>
+
+                            <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                Actions
+                            </th>
+                        </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                        {filteredFiles.length === 0 ? (
+                            <tr>
+                                <td
+                                    colSpan="8"
+                                    className="px-5 py-12 text-center text-sm text-slate-500 dark:text-slate-400"
+                                >
+                                    No files found.
+                                </td>
+                            </tr>
+                        ) : (
+                            filteredFiles.map((file) => (
+                                <tr
+                                    key={file.id}
+                                    className="bg-white align-top transition hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800/50"
+                                >
+                                    <td className="px-5 py-4">
+                                        <div className="flex items-center gap-3">
+                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                                                <Files size={16} />
+                                            </div>
+
+                                            <div className="min-w-0">
+                                                <p
+                                                    title={file.name}
+                                                    className="max-w-[220px] truncate text-sm font-semibold text-slate-900 dark:text-slate-100"
+                                                >
+                                                    {file.name}
+                                                </p>
+
+                                                <p className="mt-0.5 text-xs text-slate-500">
+                                                    {formatBytes(
+                                                        file.size
+                                                    )}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <td className="px-5 py-4">
+                                        <div className="flex items-center gap-2">
+                                            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                                {file.owner
+                                                    ?.charAt(0)
+                                                    ?.toUpperCase() ||
+                                                    "U"}
+                                            </div>
+
+                                            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                                                {file.owner}
+                                            </span>
+                                        </div>
+                                    </td>
+
+                                    <td className="max-w-[240px] px-5 py-4">
+                                        <p className="line-clamp-2 text-sm text-slate-600 dark:text-slate-400">
+                                            {file.description ||
+                                                "No description"}
+                                        </p>
+                                    </td>
+
+                                    <td className="px-5 py-4">
+                                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                            {file.category ||
+                                                "General"}
+                                        </span>
+                                    </td>
+
+                                    <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600 dark:text-slate-400">
+                                        {formatDate(
+                                            file.createdAt
+                                        )}
+                                    </td>
+
+                                    <td className="px-5 py-4">
+                                        <select
+                                            value={
+                                                file.visibility ||
+                                                "private"
+                                            }
+                                            onChange={(event) =>
+                                                onVisibilityChange(
+                                                    file.id,
+                                                    event.target
+                                                        .value
+                                                )
+                                            }
+                                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                                        >
+                                            <option value="private">
+                                                Private
+                                            </option>
+
+                                            <option value="public">
+                                                Public
+                                            </option>
+                                        </select>
+                                    </td>
+
+                                    <td className="px-5 py-4">
+                                        <select
+                                            value={
+                                                file.tier || "Hot"
+                                            }
+                                            onChange={(event) =>
+                                                onTierChange(
+                                                    file.id,
+                                                    event.target
+                                                        .value
+                                                )
+                                            }
+                                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                                        >
+                                            <option value="Hot">
+                                                Hot
+                                            </option>
+
+                                            <option value="Cool">
+                                                Cool
+                                            </option>
+
+                                            <option value="Cold">
+                                                Cold
+                                            </option>
+
+                                            <option value="Archive">
+                                                Archive
+                                            </option>
+                                        </select>
+                                    </td>
+
+                                    <td className="px-5 py-4">
+                                        <div className="flex justify-end gap-1">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    onDownload(
+                                                        file.id,
+                                                        file.name
+                                                    )
+                                                }
+                                                title="Download"
+                                                className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                                            >
+                                                <Download
+                                                    size={16}
+                                                />
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    onDelete(
+                                                        file.id,
+                                                        file.name
+                                                    )
+                                                }
+                                                title="Delete"
+                                                className="rounded-lg p-2 text-red-500 transition hover:bg-red-50 dark:hover:bg-red-950/30"
+                                            >
+                                                <Trash2 size={16} />
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))
+                        )}
+                    </tbody>
+                </table>
+            </div>
+
+            <div className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+                Showing {filteredFiles.length} of{" "}
+                {adminFiles.length} files
+            </div>
+        </section>
     );
 }
 
@@ -42,7 +661,10 @@ function AdminDashboard({
     adminUsers,
     adminFiles,
     adminLoading,
-    onBack,
+    username,
+    theme,
+    setTheme,
+    onExit,
     onRoleChange,
     onUserDelete,
     onVisibilityChange,
@@ -50,495 +672,227 @@ function AdminDashboard({
     onDownload,
     onDelete,
 }) {
-    if (adminLoading) {
+    const [adminPage, setAdminPage] = useState("dashboard");
+
+    useEffect(() => {
+        window.scrollTo({
+            top: 0,
+            left: 0,
+            behavior: "auto",
+        });
+    }, [adminPage]);
+
+    const navigation = [
+        {
+            id: "dashboard",
+            label: "Dashboard",
+            icon: LayoutDashboard,
+        },
+        {
+            id: "users",
+            label: "Users",
+            icon: Users,
+        },
+        {
+            id: "files",
+            label: "All Files",
+            icon: Files,
+        },
+    ];
+
+    if (adminLoading && !adminOverview) {
         return (
-            <div className="space-y-6">
-                <div className="animate-pulse rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                    <div className="h-6 w-48 rounded bg-slate-200 dark:bg-slate-800" />
-                    <div className="mt-3 h-4 w-72 rounded bg-slate-200 dark:bg-slate-800" />
-                </div>
+            <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
+                <div className="text-center">
+                    <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-blue-600 dark:border-slate-700 dark:border-t-blue-400" />
 
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {[1, 2, 3].map((item) => (
-                        <div
-                            key={item}
-                            className="animate-pulse rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-                        >
-                            <div className="h-4 w-24 rounded bg-slate-200 dark:bg-slate-800" />
-                            <div className="mt-3 h-8 w-20 rounded bg-slate-200 dark:bg-slate-800" />
-                            <div className="mt-2 h-3 w-32 rounded bg-slate-200 dark:bg-slate-800" />
-                        </div>
-                    ))}
-                </div>
-
-                <div className="animate-pulse rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                    <div className="h-5 w-32 rounded bg-slate-200 dark:bg-slate-800" />
-                    <div className="mt-4 h-10 w-full rounded bg-slate-200 dark:bg-slate-800" />
+                    <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+                        Loading administration data...
+                    </p>
                 </div>
             </div>
         );
     }
 
     if (!adminOverview) {
-        return (
-            <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center dark:border-red-900/50 dark:bg-red-950/20">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-600 dark:bg-red-950/60 dark:text-red-400">
-                    <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        className="h-6 w-6"
-                    >
-                        <path d="M12 8v4" />
-                        <path d="M12 16h.01" />
-                        <path d="M10.3 3.8 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 3.8a2 2 0 0 0-3.4 0Z" />
-                    </svg>
-                </div>
-
-                <h2 className="mt-4 text-lg font-semibold text-red-800 dark:text-red-300">
-                    Could not load admin dashboard
-                </h2>
-
-                <p className="mt-2 text-sm text-red-600 dark:text-red-400">
-                    Please try opening the admin panel again.
-                </p>
-
-                <button
-                    onClick={onBack}
-                    className="mt-5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
-                >
-                    Back to Files
-                </button>
-            </div>
-        );
+        return null;
     }
 
-    const tierCounts = adminOverview.tierCounts || {};
+    const pageTitles = {
+        dashboard: "Admin Dashboard",
+        users: "Users",
+        files: "All Files",
+    };
 
     return (
-        <div className="space-y-6">
-            {/* Header */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-                <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
-                            <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
-                            Administrator
+        <div className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950">
+            {/* Admin sidebar */}
+            <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:flex lg:flex-col">
+                {/* Brand */}
+                <div className="flex h-20 shrink-0 items-center border-b border-slate-200 px-6 dark:border-slate-800">
+                    <div className="flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm dark:bg-slate-100 dark:text-slate-900">
+                            <ShieldCheck size={21} strokeWidth={2.2} />
                         </div>
 
-                        <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                            Admin Dashboard
-                        </h2>
+                        <div>
+                            <h1 className="text-sm font-bold tracking-tight text-slate-950 dark:text-white">
+                                Admin Workspace
+                            </h1>
 
-                        <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-                            Manage users, files, storage tiers, and access
-                            settings.
+                            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                Full system control
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Navigation */}
+                <div className="flex-1 px-4 py-6">
+                    <div>
+                        <p className="mb-3 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                            Admin
                         </p>
+
+                        <nav className="space-y-1">
+                            {navigation.map((item) => {
+                                const Icon = item.icon;
+                                const active =
+                                    adminPage === item.id;
+
+                                return (
+                                    <button
+                                        key={item.id}
+                                        type="button"
+                                        onClick={() =>
+                                            setAdminPage(item.id)
+                                        }
+                                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${active
+                                            ? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400"
+                                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                                            }`}
+                                    >
+                                        <Icon
+                                            size={18}
+                                            strokeWidth={1.9}
+                                        />
+                                        <span>{item.label}</span>
+                                    </button>
+                                );
+                            })}
+                        </nav>
                     </div>
 
-                    <button
-                        onClick={onBack}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                    >
-                        <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.8"
-                            className="h-4 w-4"
+                    <div className="mt-8">
+                        <p className="mb-3 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                            Application
+                        </p>
+
+                        <button
+                            type="button"
+                            onClick={onExit}
+                            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                         >
-                            <path d="M19 12H5" />
-                            <path d="m12 19-7-7 7-7" />
-                        </svg>
-                        Back to Files
-                    </button>
-                </div>
-            </section>
-
-            {/* Overview */}
-            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                        Total Users
-                    </p>
-
-                    <p className="mt-2 text-3xl font-bold text-slate-900 dark:text-slate-100">
-                        {adminOverview.totalUsers}
-                    </p>
-
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        Registered accounts
-                    </p>
+                            <Home size={18} strokeWidth={1.9} />
+                            <span>Home</span>
+                        </button>
+                    </div>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                        Total Files
-                    </p>
+                {/* User / Theme */}
+                <div className="shrink-0 border-t border-slate-200 p-4 dark:border-slate-800">
+                    <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-950">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white">
+                            {username?.charAt(0)?.toUpperCase() || "A"}
+                        </div>
 
-                    <p className="mt-2 text-3xl font-bold text-slate-900 dark:text-slate-100">
-                        {adminOverview.totalFiles}
-                    </p>
+                        <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                {username}
+                            </p>
 
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        Files in the system
-                    </p>
-                </div>
+                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                Admin
+                            </p>
+                        </div>
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                        Storage Used
-                    </p>
-
-                    <p className="mt-2 text-3xl font-bold text-slate-900 dark:text-slate-100">
-                        {formatBytes(adminOverview.totalStorage)}
-                    </p>
-
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        Across all users
-                    </p>
-                </div>
-            </section>
-
-            {/* Storage Tiers */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-                <div className="mb-5">
-                    <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                        Storage Tiers
-                    </h3>
-
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                        Distribution of files across Azure storage tiers.
-                    </p>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    {TIER_OPTIONS.map((tier) => (
-                        <div
-                            key={tier}
-                            className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/60"
+                        <button
+                            type="button"
+                            onClick={() =>
+                                setTheme(theme === "dark" ? "light" : "dark")
+                            }
+                            title={
+                                theme === "dark"
+                                    ? "Switch to light mode"
+                                    : "Switch to dark mode"
+                            }
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-white hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                         >
-                            <div className="flex items-center justify-between">
-                                <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                                    {tier}
+                            {theme === "dark" ? (
+                                <Sun size={16} />
+                            ) : (
+                                <Moon size={16} />
+                            )}
+                        </button>
+                    </div>
+                </div>
+            </aside>
+
+            {/* Main */}
+            <div className="flex min-h-screen flex-col lg:ml-64">
+                <main className="flex min-h-screen min-w-0 flex-1 flex-col">
+                    <div className="px-4 py-6 sm:px-6 sm:py-8">
+                        <div className="mx-auto w-full max-w-6xl">
+                            {/* Admin heading */}
+                            <div className="border-b border-slate-200 pb-6 dark:border-slate-800">
+                                <p className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                                    Administration
                                 </p>
 
-                                <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700">
-                                    {tierCounts[tier] || 0}
-                                </span>
+                                <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">
+                                    {pageTitles[adminPage]}
+                                </h1>
+
+                                <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">
+                                    Monitor users, storage usage,
+                                    storage tiers and every file in the
+                                    system from one workspace.
+                                </p>
                             </div>
 
-                            <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
-                                {tier === "Hot" &&
-                                    "Frequently accessed files."}
-                                {tier === "Cool" &&
-                                    "Less frequently accessed files."}
-                                {tier === "Cold" && "Rarely accessed files."}
-                                {tier === "Archive" &&
-                                    "Long-term storage files."}
-                            </p>
-                        </div>
-                    ))}
-                </div>
-            </section>
+                            {adminPage === "dashboard" && (
+                                <OverviewPage
+                                    adminOverview={adminOverview}
+                                />
+                            )}
 
-            {/* Users */}
-            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                <div className="border-b border-slate-200 p-5 dark:border-slate-800 sm:p-6">
-                    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                            <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                                Users
-                            </h3>
+                            {adminPage === "users" && (
+                                <UsersPage
+                                    adminUsers={adminUsers}
+                                    onRoleChange={onRoleChange}
+                                    onUserDelete={onUserDelete}
+                                />
+                            )}
 
-                            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                                Manage registered users and their roles.
-                            </p>
-                        </div>
-
-                        <span className="text-sm text-slate-500 dark:text-slate-400">
-                            {adminUsers.length}{" "}
-                            {adminUsers.length === 1 ? "user" : "users"}
-                        </span>
-                    </div>
-                </div>
-
-                {adminUsers.length === 0 ? (
-                    <div className="p-10 text-center">
-                        <p className="font-medium text-slate-900 dark:text-slate-100">
-                            No users found
-                        </p>
-
-                        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                            There are currently no registered users.
-                        </p>
-                    </div>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full min-w-[720px] text-left text-sm">
-                            <thead className="bg-slate-50 dark:bg-slate-800/70">
-                                <tr className="border-b border-slate-200 dark:border-slate-800">
-                                    <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        User
-                                    </th>
-
-                                    <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Role
-                                    </th>
-
-                                    <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Files
-                                    </th>
-
-                                    <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Storage
-                                    </th>
-
-                                    <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Actions
-                                    </th>
-                                </tr>
-                            </thead>
-
-                            <tbody>
-                                {adminUsers.map((user) => (
-                                    <tr
-                                        key={user.id}
-                                        className="border-b border-slate-100 transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40"
-                                    >
-                                        <td className="px-6 py-4">
-                                            <div className="font-semibold text-slate-900 dark:text-slate-100">
-                                                {user.username}
-                                            </div>
-
-                                            <div className="mt-0.5 text-xs text-slate-400">
-                                                ID: {user.id}
-                                            </div>
-                                        </td>
-
-                                        <td className="px-6 py-4">
-                                            <select
-                                                value={user.role}
-                                                onChange={(event) =>
-                                                    onRoleChange(
-                                                        user.id,
-                                                        event.target.value
-                                                    )
-                                                }
-                                                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 outline-none transition focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                                            >
-                                                <option value="user">
-                                                    User
-                                                </option>
-                                                <option value="admin">
-                                                    Admin
-                                                </option>
-                                            </select>
-                                        </td>
-
-                                        <td className="px-6 py-4 font-medium text-slate-700 dark:text-slate-300">
-                                            {user.fileCount}
-                                        </td>
-
-                                        <td className="px-6 py-4 text-slate-700 dark:text-slate-300">
-                                            {formatBytes(user.storageUsed)}
-                                        </td>
-
-                                        <td className="px-6 py-4">
-                                            <div className="flex justify-end">
-                                                <button
-                                                    onClick={() =>
-                                                        onUserDelete(
-                                                            user.id,
-                                                            user.username
-                                                        )
-                                                    }
-                                                    className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400 dark:hover:bg-red-950/50"
-                                                >
-                                                    Delete
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </section>
-
-            {/* All Files */}
-            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                <div className="border-b border-slate-200 p-5 dark:border-slate-800 sm:p-6">
-                    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                            <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                                All Files
-                            </h3>
-
-                            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                                Manage files across all user accounts.
-                            </p>
+                            {adminPage === "files" && (
+                                <FilesPage
+                                    adminFiles={adminFiles}
+                                    onVisibilityChange={
+                                        onVisibilityChange
+                                    }
+                                    onTierChange={onTierChange}
+                                    onDownload={onDownload}
+                                    onDelete={onDelete}
+                                />
+                            )}
                         </div>
 
-                        <span className="text-sm text-slate-500 dark:text-slate-400">
-                            {adminFiles.length}{" "}
-                            {adminFiles.length === 1 ? "file" : "files"}
-                        </span>
+                        <footer className="mt-auto border-t border-slate-200 py-5 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-500">
+                            Cloud File Manager <span className="mx-1.5">•</span> Azure Blob Storage
+                        </footer>
                     </div>
-                </div>
-
-                {adminFiles.length === 0 ? (
-                    <div className="p-10 text-center">
-                        <p className="font-medium text-slate-900 dark:text-slate-100">
-                            No files found
-                        </p>
-
-                        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                            There are currently no files in the system.
-                        </p>
-                    </div>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full min-w-[1050px] text-left text-sm">
-                            <thead className="bg-slate-50 dark:bg-slate-800/70">
-                                <tr className="border-b border-slate-200 dark:border-slate-800">
-                                    <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        File
-                                    </th>
-
-                                    <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Owner
-                                    </th>
-
-                                    <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Category
-                                    </th>
-
-                                    <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Visibility
-                                    </th>
-
-                                    <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Tier
-                                    </th>
-
-                                    <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        Actions
-                                    </th>
-                                </tr>
-                            </thead>
-
-                            <tbody>
-                                {adminFiles.map((file) => (
-                                    <tr
-                                        key={file.id}
-                                        className="border-b border-slate-100 transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40"
-                                    >
-                                        <td className="max-w-xs px-6 py-4">
-                                            <p
-                                                className="truncate font-semibold text-slate-900 dark:text-slate-100"
-                                                title={file.name}
-                                            >
-                                                {file.name}
-                                            </p>
-
-                                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                                                {formatBytes(file.size)}
-                                            </p>
-                                        </td>
-
-                                        <td className="px-6 py-4 text-slate-700 dark:text-slate-300">
-                                            {file.owner}
-                                        </td>
-
-                                        <td className="px-6 py-4">
-                                            <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
-                                                {file.category ||
-                                                    file.metadata?.category ||
-                                                    "General"}
-                                            </span>
-                                        </td>
-
-                                        <td className="px-6 py-4">
-                                            <select
-                                                value={
-                                                    file.visibility || "private"
-                                                }
-                                                onChange={(event) =>
-                                                    onVisibilityChange(
-                                                        file.id,
-                                                        event.target.value
-                                                    )
-                                                }
-                                                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 outline-none transition focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                                            >
-                                                <option value="private">
-                                                    Private
-                                                </option>
-                                                <option value="public">
-                                                    Public
-                                                </option>
-                                            </select>
-                                        </td>
-
-                                        <td className="px-6 py-4">
-                                            <select
-                                                value={file.tier || "Hot"}
-                                                onChange={(event) =>
-                                                    onTierChange(
-                                                        file.id,
-                                                        event.target.value
-                                                    )
-                                                }
-                                                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 outline-none transition focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                                            >
-                                                {TIER_OPTIONS.map((tier) => (
-                                                    <option
-                                                        key={tier}
-                                                        value={tier}
-                                                    >
-                                                        {tier}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </td>
-
-                                        <td className="px-6 py-4">
-                                            <div className="flex justify-end gap-2">
-                                                <button
-                                                    onClick={() =>
-                                                        onDownload(
-                                                            file.id,
-                                                            file.name
-                                                        )
-                                                    }
-                                                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                                                >
-                                                    Download
-                                                </button>
-
-                                                <button
-                                                    onClick={() =>
-                                                        onDelete(
-                                                            file.id,
-                                                            file.name
-                                                        )
-                                                    }
-                                                    className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400 dark:hover:bg-red-950/50"
-                                                >
-                                                    Delete
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </section>
+                </main>
+            </div>
         </div>
     );
 }

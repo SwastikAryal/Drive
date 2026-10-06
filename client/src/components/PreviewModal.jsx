@@ -150,19 +150,38 @@ function PreviewModal({ file, onClose }) {
     useEffect(() => {
         if (!file) return;
 
+        const previousOverflow = document.body.style.overflow;
+
         const handleEscape = (event) => {
-            if (event.key === "Escape") {
-                onClose();
+            if (event.key !== "Escape") {
+                return;
             }
+
+            // Preview is the top-most modal.
+            // Prevent the Details modal underneath from
+            // receiving the same Escape event.
+            event.preventDefault();
+            event.stopImmediatePropagation();
+
+            onClose();
         };
 
-        document.addEventListener("keydown", handleEscape);
+        // Capture phase makes Preview handle Escape BEFORE
+        // the Details modal's document listener.
+        document.addEventListener("keydown", handleEscape, true);
 
-        const previousOverflow = document.body.style.overflow;
+        // Lock background scrolling while Preview is open.
         document.body.style.overflow = "hidden";
 
         return () => {
-            document.removeEventListener("keydown", handleEscape);
+            document.removeEventListener(
+                "keydown",
+                handleEscape,
+                true
+            );
+
+            // Restore whatever scroll state existed before
+            // Preview was opened.
             document.body.style.overflow = previousOverflow;
         };
     }, [file, onClose]);
