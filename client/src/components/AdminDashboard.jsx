@@ -16,7 +16,28 @@ import {
     Sun,
     Search,
     ChevronDown,
+    Folder,
+    Image as ImageIcon,
+    Video,
+    FileText,
+    Presentation,
+    FileSpreadsheet,
+    FileAudio,
+    Archive as ArchiveIcon,
 } from "lucide-react";
+
+
+function AdminFileIcon({ file }) {
+    if (file.type === "folder") return <Folder size={17} />;
+    const ext = String(file.name || "").split(".").pop().toLowerCase();
+    if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"].includes(ext)) return <ImageIcon size={17} />;
+    if (["mp4", "mov", "avi", "mkv", "webm", "mpeg", "mpg"].includes(ext)) return <Video size={17} />;
+    if (["ppt", "pptx", "pps", "ppsx", "key"].includes(ext)) return <Presentation size={17} />;
+    if (["xls", "xlsx", "csv", "ods"].includes(ext)) return <FileSpreadsheet size={17} />;
+    if (["mp3", "wav", "flac", "aac", "m4a", "ogg"].includes(ext)) return <FileAudio size={17} />;
+    if (["zip", "rar", "7z", "tar", "gz"].includes(ext)) return <ArchiveIcon size={17} />;
+    return <FileText size={17} />;
+}
 
 function formatBytes(bytes = 0) {
     if (!bytes) {
@@ -411,7 +432,7 @@ function FilesPage({
                         onChange={(event) =>
                             setSearch(event.target.value)
                         }
-                        placeholder="Search files, users, descriptions or categories..."
+                        placeholder="Search files, description, category, or file type..."
                         className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                     />
                 </div>
@@ -496,7 +517,7 @@ function FilesPage({
                                     <td className="px-5 py-4">
                                         <div className="flex items-center gap-3">
                                             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                                                <Files size={16} />
+                                                <AdminFileIcon file={file} />
                                             </div>
 
                                             <div className="min-w-0">
