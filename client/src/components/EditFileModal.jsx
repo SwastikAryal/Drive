@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const categoryOptions = [
     "General",
@@ -174,7 +174,7 @@ function CustomSelect({
     const containerRef = useRef(null);
     const buttonRef = useRef(null);
 
-    const updateMenuPosition = () => {
+    const updateMenuPosition = useCallback(() => {
         if (!buttonRef.current) return;
 
         const rect = buttonRef.current.getBoundingClientRect();
@@ -209,7 +209,7 @@ function CustomSelect({
             width: rect.width,
             openUpward: shouldOpenUpward,
         });
-    };
+    }, [options.length]);
 
     useEffect(() => {
         const handleOutsideClick = (event) => {
@@ -246,7 +246,7 @@ function CustomSelect({
             window.removeEventListener("resize", handleViewportChange);
             window.removeEventListener("scroll", handleViewportChange, true);
         };
-    }, [open, options.length]);
+    }, [open, updateMenuPosition]);
 
     const handleToggle = () => {
         if (!open) {
@@ -269,7 +269,7 @@ function CustomSelect({
                 ref={buttonRef}
                 type="button"
                 onClick={handleToggle}
-                className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left transition hover:border-slate-300 hover:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-slate-600 dark:hover:bg-slate-750"
+                className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-left transition-colors duration-150 hover:border-blue-300 hover:bg-blue-50/70 focus:outline-none focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-blue-700 dark:hover:bg-blue-950/40"
             >
                 <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
@@ -291,7 +291,7 @@ function CustomSelect({
                     className={`ml-3 h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""
                         }`}
                 >
-                    <path d="m6 9 6 6 6-6" />
+
                 </svg>
             </button>
 
@@ -318,16 +318,16 @@ function CustomSelect({
                                         onChange(optionValue);
                                         setOpen(false);
                                     }}
-                                    className={`flex w-full items-start justify-between rounded-lg px-3 py-2.5 text-left transition ${selected
-                                            ? "bg-blue-50 dark:bg-blue-950/40"
-                                            : "hover:bg-slate-50 dark:hover:bg-slate-800"
+                                    className={`flex w-full items-start justify-between rounded-lg px-3 py-2 text-left transition ${selected
+                                        ? "bg-blue-50 dark:bg-blue-950/60"
+                                        : "text-slate-800 hover:bg-blue-50 hover:text-blue-800 dark:text-slate-200 dark:hover:bg-blue-950/50 dark:hover:text-blue-100"
                                         }`}
                                 >
                                     <div className="min-w-0">
                                         <p
                                             className={`text-sm font-medium ${selected
-                                                    ? "text-blue-700 dark:text-blue-300"
-                                                    : "text-slate-800 dark:text-slate-200"
+                                                ? "text-blue-700 dark:text-blue-300"
+                                                : "text-slate-800 dark:text-slate-200"
                                                 }`}
                                         >
                                             {getLabel(option)}
@@ -400,7 +400,10 @@ function EditFileModal({
 
     if (!file) return null;
 
-    const extension = getFileExtension(file.name);
+    const extension =
+        file.type === "folder"
+            ? "FOLDER"
+            : getFileExtension(file.name);
 
     return (
         <div
@@ -480,30 +483,32 @@ function EditFileModal({
                             </>
                         )}
 
-                        <button
-                            type="button"
-                            onClick={() => onPreview(file)}
-                            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:text-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-blue-700 dark:hover:text-blue-400"
-                        >
-                            <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.8"
-                                className="h-4 w-4"
+                        {file.type !== "folder" && (
+                            <button
+                                type="button"
+                                onClick={() => onPreview(file)}
+                                className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:text-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-blue-700 dark:hover:text-blue-400"
                             >
-                                <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
-                                <circle cx="12" cy="12" r="2.5" />
-                            </svg>
-                            Preview
-                        </button>
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.8"
+                                    className="h-4 w-4"
+                                >
+                                    <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
+                                    <circle cx="12" cy="12" r="2.5" />
+                                </svg>
+                                Preview
+                            </button>
+                        )}
                     </div>
 
                     <div className="space-y-4">
-                        {/* File name */}
+                        {/* Item name */}
                         <div>
                             <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                                File name
+                                Item name
                             </label>
 
                             <input
@@ -513,7 +518,7 @@ function EditFileModal({
                                     setFileName(event.target.value)
                                 }
                                 disabled={saving}
-                                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:bg-slate-800"
+                                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:bg-slate-800 dark:focus:text-slate-100 caret-slate-900 dark:caret-slate-100 selection:bg-blue-500/30"
                             />
                         </div>
 
@@ -538,7 +543,7 @@ function EditFileModal({
                                 rows={3}
                                 disabled={saving}
                                 placeholder="Add a short description..."
-                                className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:bg-slate-800"
+                                className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:bg-slate-800 dark:focus:text-slate-100 caret-slate-900 dark:caret-slate-100 selection:bg-blue-500/30"
                             />
                         </div>
 
