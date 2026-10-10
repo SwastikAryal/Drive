@@ -83,3 +83,13 @@ button {
   background: #1e40af;
   color: #eff6ff;
 }
+
+/* Consistent, accessible pointer feedback for interactive controls. */
+a[href], button:not(:disabled), [role="button"], summary, label[for], select:not(:disabled),
+input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled) {
+  cursor: pointer;
+}
+
+button:disabled, [aria-disabled="true"] {
+  cursor: not-allowed;
+}
