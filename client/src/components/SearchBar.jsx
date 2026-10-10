@@ -26,23 +26,7 @@ function SearchBar({ search, setSearch }) {
     }, []);
 
     return (
-        <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-colors dark:border-slate-800 dark:bg-slate-900 sm:p-5">
-            <div className="mb-3 flex items-center justify-between gap-3">
-                <div>
-                    <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        Search files
-                    </h2>
-
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                        Find files by name, description, or category.
-                    </p>
-                </div>
-
-                <kbd className="hidden rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-medium text-slate-400 sm:inline-block dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
-                    Ctrl K
-                </kbd>
-            </div>
-
+        <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition-colors dark:border-slate-800 dark:bg-slate-900 sm:p-4">
             <div className="relative">
                 {/* Search icon */}
                 <svg
@@ -61,7 +45,7 @@ function SearchBar({ search, setSearch }) {
                     type="text"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search by filename, description, or category..."
+                    placeholder="Search files, description, category, or file type..."
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-800 dark:focus:ring-blue-950"
                 />
 
