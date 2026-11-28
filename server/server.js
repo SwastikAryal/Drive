@@ -136,29 +136,124 @@ const maskEmail = (email = "") => {
   return `${visible}@${domain}`;
 };
 
-const sendCodeEmail = async ({
+const escapeHtml = (value = "") =>
+  String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]);
+
+const getEmailTemplate = ({
+  purpose,
+  username,
+  code,
+}) => {
+  const templates = {
+    register: {
+      subject: "Welcome to Cloud File Manager | Verify your email",
+      heading: "Verify your email address",
+      message:
+        "Welcome to Cloud File Manager! Please verify your email address to activate your account.",
+      codeLabel: "Your secure verification code",
+    },
+    verify: {
+      subject: "Verify your email address | Cloud File Manager",
+      heading: "Verify your email address",
+      message:
+        "Use this secure code to verify your email address.",
+      codeLabel: "Your secure verification code",
+    },
+    reset: {
+      subject: "Reset your password | Cloud File Manager",
+      heading: "Reset your password",
+      message:
+        "We received a request to reset your Cloud File Manager password. Enter this code to continue.",
+      codeLabel: "Your password reset code",
+    },
+    passwordchange: {
+      subject: "Your password was changed | Cloud File Manager",
+      heading: "Password changed",
+      message:
+        "Your Cloud File Manager password was changed successfully. If you did not make this change, reset your password immediately.",
+    },
+  };
+  const template =
+    templates[purpose] || templates.verify;
+  const greetingName =
+    String(username || "there")
+      .replace(/[\r\n\t]+/g, " ")
+      .trim() || "there";
+  const expiryMinutes = Math.ceil(
+    CODE_TTL_MS / 60_000
+  );
+  const hasCode = Boolean(code);
+  const escapedCode = escapeHtml(code);
+  const escapedName = escapeHtml(greetingName);
+  const changedAt = new Date().toUTCString();
+  const codeContent = hasCode
+    ? `
+      <p style="margin:24px 0 8px;color:#475569;font-size:14px">${template.codeLabel}</p>
+      <div style="padding:18px 16px;border:1px solid #dbeafe;border-radius:12px;background:#eff6ff;text-align:center">
+        <span style="color:#1d4ed8;font-size:32px;font-weight:700;letter-spacing:8px">${escapedCode}</span>
+      </div>
+      <p style="margin:14px 0 0;color:#64748b;font-size:13px">This code expires after ${expiryMinutes} minutes.</p>
+    `
+    : `
+      <p style="margin:20px 0 0;color:#64748b;font-size:13px">Changed on ${escapeHtml(changedAt)}.</p>
+    `;
+  const textContent = hasCode
+    ? `${template.message}\n\n${template.codeLabel}: ${code}\nThis code expires after ${expiryMinutes} minutes.`
+    : `${template.message}\n\nChanged on ${changedAt}. If you did not make this change, reset your password immediately.`;
+
+  return {
+    subject: template.subject,
+    text:
+      `Cloud File Manager\n\n${template.heading}\n\nHello ${greetingName},\n\n` +
+      `${textContent}\n\nCloud File Manager · Secure cloud storage`,
+    html: `<!doctype html>
+      <html lang="en">
+        <body style="margin:0;padding:32px 12px;background:#f1f5f9;font-family:Arial,sans-serif;color:#0f172a">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;border:1px solid #e2e8f0;border-radius:16px;background:#ffffff">
+            <tr>
+              <td style="padding:28px 32px 12px">
+                <p style="margin:0;color:#2563eb;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase">Cloud File Manager</p>
+                <h1 style="margin:24px 0 12px;font-size:26px;line-height:1.25">${template.heading}</h1>
+                <p style="margin:0;color:#334155;font-size:15px">Hello ${escapedName},</p>
+                <p style="margin:12px 0 0;color:#475569;font-size:15px;line-height:1.6">${template.message}</p>
+                ${codeContent}
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:20px 32px 28px;border-top:1px solid #e2e8f0">
+                <p style="margin:0;color:#64748b;font-size:12px">Cloud File Manager · Secure cloud storage</p>
+                ${hasCode ? '<p style="margin:8px 0 0;color:#94a3b8;font-size:12px">If you did not request this, you can ignore this email.</p>' : ""}
+              </td>
+            </tr>
+          </table>
+        </body>
+      </html>`,
+  };
+};
+
+const sendAccountEmail = async ({
   to,
   code,
   purpose,
+  username,
 }) => {
-  const purposeCopy = {
-    verify:
-      "Verify your Cloud File Manager email",
-    reset:
-      "Reset your Cloud File Manager password",
-    change:
-      "Confirm your Cloud File Manager email",
-  };
-
-  const subject =
-    purposeCopy[purpose] ||
-    "Cloud File Manager verification code";
+  const template = getEmailTemplate({
+    purpose,
+    username,
+    code,
+  });
 
   if (
     String(process.env.EMAIL_DEV_MODE || "").toLowerCase() === "true"
   ) {
     console.log(
-      `[EMAIL_DEV_MODE] ${subject} for ${to}: ${code}`
+      `[EMAIL_DEV_MODE] ${template.subject} for ${to}${code ? `: ${code}` : ""}`
     );
     return;
   }
@@ -185,21 +280,9 @@ const sendCodeEmail = async ({
       body: JSON.stringify({
         from,
         to: [to],
-        subject,
-        text:
-          `Your Cloud File Manager verification code is ${code}. ` +
-          "This code expires in 10 minutes.",
-        html: `
-          <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#0f172a">
-            <h2 style="margin-bottom:8px">Cloud File Manager</h2>
-            <p style="color:#475569">${subject}</p>
-            <div style="font-size:32px;font-weight:700;letter-spacing:8px;padding:18px 0">
-              ${code}
-            </div>
-            <p style="color:#64748b">This code expires in 10 minutes.</p>
-            <p style="color:#94a3b8;font-size:12px">If you did not request this, you can ignore this email.</p>
-          </div>
-        `,
+        subject: template.subject,
+        text: template.text,
+        html: template.html,
       }),
     }
   );
@@ -211,6 +294,28 @@ const sendCodeEmail = async ({
     throw new Error(
       data?.message ||
       "Email provider rejected the message"
+    );
+  }
+};
+
+const notifyPasswordChanged = async (user, action) => {
+  if (!user.email || user.emailVerified !== true) {
+    console.warn(
+      `${action} notification skipped: no verified email address`
+    );
+    return;
+  }
+
+  try {
+    await sendAccountEmail({
+      to: user.email,
+      purpose: "passwordchange",
+      username: user.username,
+    });
+  } catch (error) {
+    console.error(
+      `${action} notification email error:`,
+      error.message
     );
   }
 };
@@ -684,10 +789,11 @@ app.post("/api/auth/register", async (req, res) => {
     });
 
     try {
-      await sendCodeEmail({
+      await sendAccountEmail({
         to: email,
         code,
-        purpose: "verify",
+        purpose: "register",
+        username: newUser.username,
       });
     } catch (error) {
       // Remove the newly created account if email delivery fails.
@@ -811,10 +917,11 @@ app.post("/api/auth/resend-verification", async (req, res) => {
       email
     );
 
-    await sendCodeEmail({
+    await sendAccountEmail({
       to: email,
       code,
       purpose: "verify",
+      username: user.username,
     });
 
     res.json({
@@ -987,10 +1094,11 @@ app.post("/api/auth/setup-email", async (req, res) => {
       email
     );
 
-    await sendCodeEmail({
+    await sendAccountEmail({
       to: email,
       code,
       purpose: "verify",
+      username: user.username,
     });
 
     res.json({
@@ -1117,10 +1225,11 @@ app.post("/api/auth/forgot-password", async (req, res) => {
       );
 
       try {
-        await sendCodeEmail({
+        await sendAccountEmail({
           to: email,
           code,
           purpose: "reset",
+          username: user.username,
         });
       } catch (error) {
         console.error(
@@ -1187,6 +1296,8 @@ app.post("/api/auth/reset-password", async (req, res) => {
 
       const passwordHash = await bcrypt.hash(newPassword, 10);
       await db.resetUserPassword(user.id, passwordHash);
+
+      await notifyPasswordChanged(user, "Password reset");
 
       res.json({
         message:
@@ -1278,6 +1389,8 @@ app.patch("/api/account/password", authenticateToken, async (req, res) => {
       await db.updateUser(user.id, {
         password: passwordHash,
       });
+
+      await notifyPasswordChanged(user, "Password change");
 
       res.json({
         message:
