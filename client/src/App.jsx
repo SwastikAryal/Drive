@@ -2060,6 +2060,9 @@ function App() {
                 <FolderModal
                   folder={activeFolder}
                   onClose={() => setActiveFolder(null)}
+                  onPreview={setPreviewFile}
+                  onRefresh={refreshData}
+                  isPreviewing={Boolean(previewFile)}
                   onMessage={(text, type = "error") => {
                     setMessageType(type);
                     setMessage(text);

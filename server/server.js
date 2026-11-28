@@ -3,11 +3,10 @@ require("dotenv").config();
 const express = require("express");
 const multer = require("multer");
 const cors = require("cors");
-const fs = require("fs");
-const path = require("path");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
+const db = require("./db-helpers");
 
 const {
   containerClient,
@@ -22,38 +21,9 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-const usersFilePath = path.join(__dirname, "users.json");
-const filesFilePath = path.join(__dirname, "files.json");
-
-const getUsers = () => {
-  return JSON.parse(fs.readFileSync(usersFilePath, "utf8"));
-};
-
-const saveUsers = (users) => {
-  fs.writeFileSync(
-    usersFilePath,
-    JSON.stringify(users, null, 2)
-  );
-};
-
-const getFiles = () => {
-  return JSON.parse(fs.readFileSync(filesFilePath, "utf8"));
-};
-
-const saveFiles = (files) => {
-  fs.writeFileSync(
-    filesFilePath,
-    JSON.stringify(files, null, 2)
-  );
-};
-
-const findFileRecord = (fileId) => {
-  const files = getFiles();
-
-  return files.find(
-    (file) => file.id === fileId
-  );
-};
+const getUsers = () => db.getUsers();
+const getFiles = () => db.getFiles();
+const findFileRecord = (fileId) => db.findFileRecord(fileId);
 
 const authenticateToken = (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -129,19 +99,9 @@ const createAuthToken = (user) =>
     }
   );
 
-const getUserById = (userId) =>
-  getUsers().find(
-    (user) => String(user.id) === String(userId)
-  );
+const getUserById = (userId) => db.getUserById(userId);
 
-const getUserByEmail = (email) => {
-  const normalized = normalizeEmail(email);
-
-  return getUsers().find(
-    (user) =>
-      normalizeEmail(user.email) === normalized
-  );
-};
+const getUserByEmail = (email) => db.getUserByEmail(email);
 
 const maskEmail = (email = "") => {
   const normalized = normalizeEmail(email);
@@ -637,16 +597,15 @@ app.post("/api/auth/register", async (req, res) => {
       req.body.username || ""
     ).trim();
 
-    const email =
-      normalizeEmail(req.body.email);
+    const email = normalizeEmail(req.body.email);
 
-    const password =
-      String(req.body.password || "");
+    const password = String(
+      req.body.password || ""
+    );
 
     if (!username || !email || !password) {
       return res.status(400).json({
-        message:
-          "Username, email and password are required",
+        message: "Username, email and password are required",
       });
     }
 
@@ -658,12 +617,12 @@ app.post("/api/auth/register", async (req, res) => {
 
     if (!isStrongEnoughPassword(password)) {
       return res.status(400).json({
-        message:
-          "Password must be at least 8 characters",
+        message: "Password must be at least 8 characters",
       });
     }
 
-    const users = getUsers();
+    // Check existing usernames and emails in PostgreSQL.
+    const users = await db.getUsers();
 
     const usernameTaken = users.some(
       (user) =>
@@ -678,19 +637,16 @@ app.post("/api/auth/register", async (req, res) => {
     }
 
     const emailTaken = users.some(
-      (user) =>
-        normalizeEmail(user.email) === email
+      (user) => normalizeEmail(user.email) === email
     );
 
     if (emailTaken) {
       return res.status(409).json({
-        message:
-          "An account already uses this email",
+        message: "An account already uses this email",
       });
     }
 
-    const hashedPassword =
-      await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, 10);
 
     const code = createSixDigitCode();
 
@@ -701,15 +657,16 @@ app.post("/api/auth/register", async (req, res) => {
       emailVerified: false,
       password: hashedPassword,
       role: "user",
-      emailVerificationCodeHash:
-        hashCode(code),
-      emailVerificationExpires:
-        Date.now() + CODE_TTL_MS,
-      createdAt: new Date().toISOString(),
     };
 
-    users.push(newUser);
-    saveUsers(users);
+    // Create the account and verification code
+    // together in one PostgreSQL transaction.
+    await db.createUserWithVerificationCode(newUser, {
+      purpose: "verify",
+      codeHash: hashCode(code),
+      expiresAt: new Date(Date.now() + CODE_TTL_MS),
+      targetEmail: email,
+    });
 
     try {
       await sendCodeEmail({
@@ -718,13 +675,8 @@ app.post("/api/auth/register", async (req, res) => {
         purpose: "verify",
       });
     } catch (error) {
-      saveUsers(
-        users.filter(
-          (user) =>
-            String(user.id) !==
-            String(newUser.id)
-        )
-      );
+      // Remove the newly created account if email delivery fails.
+      await db.deleteUser(newUser.id);
 
       console.error(
         "Verification email error:",
@@ -745,6 +697,12 @@ app.post("/api/auth/register", async (req, res) => {
       maskedEmail: maskEmail(email),
     });
   } catch (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({
+        message: "Username or email already exists",
+      });
+    }
+
     console.error(
       "Registration error:",
       error.message
@@ -757,131 +715,107 @@ app.post("/api/auth/register", async (req, res) => {
 });
 
 app.post("/api/auth/verify-email", async (req, res) => {
-    try {
-      const email =
-        normalizeEmail(req.body.email);
-      const code =
-        String(req.body.code || "").trim();
+  try {
+    const email = normalizeEmail(req.body.email);
 
-      const users = getUsers();
+    const code = String(
+      req.body.code || ""
+    ).trim();
 
-      const user = users.find(
-        (item) =>
-          normalizeEmail(item.email) ===
-          email
-      );
+    const user = await db.getUserByEmail(email);
 
-      if (!user) {
-        return res.status(400).json({
-          message:
-            "Invalid or expired verification code",
-        });
-      }
-
-      if (
-        user.emailVerified === true
-      ) {
-        return res.json({
-          message:
-            "Email is already verified. You can log in.",
-        });
-      }
-
-      if (
-        !user.emailVerificationCodeHash ||
-        !user.emailVerificationExpires ||
-        Date.now() >
-        Number(
-          user.emailVerificationExpires
-        ) ||
-        hashCode(code) !==
-        user.emailVerificationCodeHash
-      ) {
-        return res.status(400).json({
-          message:
-            "Invalid or expired verification code",
-        });
-      }
-
-      user.emailVerified = true;
-      delete user.emailVerificationCodeHash;
-      delete user.emailVerificationExpires;
-
-      saveUsers(users);
-
-      res.json({
-        message:
-          "Email verified successfully. You can now log in.",
-      });
-    } catch (error) {
-      console.error(
-        "Email verification error:",
-        error.message
-      );
-
-      res.status(500).json({
-        message:
-          "Could not verify email",
+    if (!user) {
+      return res.status(400).json({
+        message: "Invalid or expired verification code",
       });
     }
+
+    if (user.emailVerified === true) {
+      return res.json({
+        message:
+          "Email is already verified. You can log in.",
+      });
+    }
+
+    const verification = await db.getVerificationCode(
+      user.id,
+      "verify"
+    );
+
+    if (
+      !verification ||
+      !verification.expiresAt ||
+      Date.now() > new Date(verification.expiresAt).getTime() ||
+      hashCode(code) !== verification.codeHash
+    ) {
+      return res.status(400).json({
+        message: "Invalid or expired verification code",
+      });
+    }
+
+    // Update the account and consume the code transactionally.
+    await db.verifyUserEmail(user.id);
+
+    res.json({
+      message:
+        "Email verified successfully. You can now log in.",
+    });
+  } catch (error) {
+    console.error(
+      "Email verification error:",
+      error.message
+    );
+
+    res.status(500).json({
+      message: "Could not verify email",
+    });
   }
-);
+});
 
 app.post("/api/auth/resend-verification", async (req, res) => {
-    try {
-      const email =
-        normalizeEmail(req.body.email);
+  try {
+    const email = normalizeEmail(req.body.email);
 
-      const users = getUsers();
+    const user = await db.getUserByEmail(email);
 
-      const user = users.find(
-        (item) =>
-          normalizeEmail(item.email) ===
-          email
-      );
-
-      if (
-        !user ||
-        user.emailVerified === true
-      ) {
-        return res.json({
-          message:
-            "If that account requires verification, a new code has been sent.",
-        });
-      }
-
-      const code = createSixDigitCode();
-
-      user.emailVerificationCodeHash =
-        hashCode(code);
-      user.emailVerificationExpires =
-        Date.now() + CODE_TTL_MS;
-
-      saveUsers(users);
-
-      await sendCodeEmail({
-        to: email,
-        code,
-        purpose: "verify",
-      });
-
-      res.json({
+    if (!user || user.emailVerified === true) {
+      return res.json({
         message:
-          "A new verification code has been sent.",
-      });
-    } catch (error) {
-      console.error(
-        "Resend verification error:",
-        error.message
-      );
-
-      res.status(500).json({
-        message:
-          "Could not send a new verification code",
+          "If that account requires verification, a new code has been sent.",
       });
     }
+
+    const code = createSixDigitCode();
+
+    // Save the new code in PostgreSQL.
+    await db.setVerificationCode(
+      user.id,
+      "verify",
+      hashCode(code),
+      new Date(Date.now() + CODE_TTL_MS),
+      email
+    );
+
+    await sendCodeEmail({
+      to: email,
+      code,
+      purpose: "verify",
+    });
+
+    res.json({
+      message: "A new verification code has been sent.",
+    });
+  } catch (error) {
+    console.error(
+      "Resend verification error:",
+      error.message
+    );
+
+    res.status(500).json({
+      message: "Could not send a new verification code",
+    });
   }
-);
+});
 
 app.post("/api/auth/login", async (req, res) => {
   try {
@@ -893,8 +827,9 @@ app.post("/api/auth/login", async (req, res) => {
       .trim()
       .toLowerCase();
 
-    const password =
-      String(req.body.password || "");
+    const password = String(
+      req.body.password || ""
+    );
 
     if (!identifier || !password) {
       return res.status(400).json({
@@ -903,15 +838,8 @@ app.post("/api/auth/login", async (req, res) => {
       });
     }
 
-    const users = getUsers();
-
-    const user = users.find(
-      (item) =>
-        String(item.username)
-          .toLowerCase() === identifier ||
-        normalizeEmail(item.email) ===
-        normalizeEmail(identifier)
-    );
+    // Retrieve the account directly from PostgreSQL.
+    const user = await db.getUserByLogin(identifier);
 
     if (!user) {
       return res.status(401).json({
@@ -920,11 +848,10 @@ app.post("/api/auth/login", async (req, res) => {
       });
     }
 
-    const passwordMatch =
-      await bcrypt.compare(
-        password,
-        user.password
-      );
+    const passwordMatch = await bcrypt.compare(
+      password,
+      user.password
+    );
 
     if (!passwordMatch) {
       return res.status(401).json({
@@ -933,6 +860,7 @@ app.post("/api/auth/login", async (req, res) => {
       });
     }
 
+    // Accounts without an email must complete email setup.
     if (!user.email) {
       const setupToken = jwt.sign(
         {
@@ -954,19 +882,18 @@ app.post("/api/auth/login", async (req, res) => {
       });
     }
 
+    // Require email verification before login.
     if (user.emailVerified !== true) {
       return res.json({
         message:
           "Verify your email before signing in.",
         requiresVerification: true,
         email: user.email,
-        maskedEmail:
-          maskEmail(user.email),
+        maskedEmail: maskEmail(user.email),
       });
     }
 
-    const token =
-      createAuthToken(user);
+    const token = createAuthToken(user);
 
     res.json({
       message: "Login successful",
@@ -991,156 +918,157 @@ app.post("/api/auth/login", async (req, res) => {
 });
 
 app.post("/api/auth/setup-email", async (req, res) => {
-    try {
-      const setupToken =
-        String(req.body.setupToken || "");
-      const email =
-        normalizeEmail(req.body.email);
+  try {
+    const setupToken = String(
+      req.body.setupToken || ""
+    );
 
-      if (!setupToken || !isValidEmail(email)) {
-        return res.status(400).json({
-          message:
-            "A valid email address is required",
-        });
-      }
+    const email = normalizeEmail(req.body.email);
 
-      const payload =
-        verifySetupToken(setupToken);
-
-      const users = getUsers();
-
-      const user = users.find(
-        (item) =>
-          String(item.id) ===
-          String(payload.userId)
-      );
-
-      if (!user) {
-        return res.status(404).json({
-          message: "User not found",
-        });
-      }
-
-      const emailTaken = users.some(
-        (item) =>
-          String(item.id) !==
-          String(user.id) &&
-          normalizeEmail(item.email) ===
-          email
-      );
-
-      if (emailTaken) {
-        return res.status(409).json({
-          message:
-            "That email is already linked to another account",
-        });
-      }
-
-      const code = createSixDigitCode();
-
-      user.pendingEmail = email;
-      user.pendingEmailCodeHash =
-        hashCode(code);
-      user.pendingEmailExpires =
-        Date.now() + CODE_TTL_MS;
-
-      saveUsers(users);
-
-      await sendCodeEmail({
-        to: email,
-        code,
-        purpose: "verify",
-      });
-
-      res.json({
+    if (!setupToken || !isValidEmail(email)) {
+      return res.status(400).json({
         message:
-          "Verification code sent.",
-        maskedEmail: maskEmail(email),
-      });
-    } catch (error) {
-      console.error(
-        "Email setup error:",
-        error.message
-      );
-
-      res.status(400).json({
-        message:
-          "Email setup session expired. Please log in again.",
+          "A valid email address is required",
       });
     }
+
+    const payload = verifySetupToken(setupToken);
+
+    // Retrieve the account from PostgreSQL.
+    const user = await db.getUserById(payload.userId);
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    }
+
+    // Check whether another account already owns this email.
+    const existingUser = await db.getUserByEmail(email);
+
+    if (
+      existingUser &&
+      String(existingUser.id) !== String(user.id)
+    ) {
+      return res.status(409).json({
+        message:
+          "That email is already linked to another account",
+      });
+    }
+
+    const code = createSixDigitCode();
+
+    // Save the pending email.
+    await db.updateUser(user.id, {
+      pendingEmail: email,
+    });
+
+    // Save its verification code separately.
+    await db.setVerificationCode(
+      user.id,
+      "setup",
+      hashCode(code),
+      new Date(Date.now() + CODE_TTL_MS),
+      email
+    );
+
+    await sendCodeEmail({
+      to: email,
+      code,
+      purpose: "verify",
+    });
+
+    res.json({
+      message: "Verification code sent.",
+      maskedEmail: maskEmail(email),
+    });
+  } catch (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({
+        message:
+          "That email is already linked to another account",
+      });
+    }
+
+    console.error(
+      "Email setup error:",
+      error.message
+    );
+
+    res.status(400).json({
+      message:
+        "Email setup session expired. Please log in again.",
+    });
   }
-);
+});
 
 app.post("/api/auth/verify-setup-email", async (req, res) => {
-    try {
-      const setupToken =
-        String(req.body.setupToken || "");
-      const code =
-        String(req.body.code || "").trim();
+  try {
+    const setupToken = String(
+      req.body.setupToken || ""
+    );
 
-      const payload =
-        verifySetupToken(setupToken);
+    const code = String(
+      req.body.code || ""
+    ).trim();
 
-      const users = getUsers();
+    const payload = verifySetupToken(setupToken);
 
-      const user = users.find(
-        (item) =>
-          String(item.id) ===
-          String(payload.userId)
-      );
+    const user = await db.getUserById(payload.userId);
 
-      if (
-        !user ||
-        !user.pendingEmail ||
-        !user.pendingEmailCodeHash ||
-        !user.pendingEmailExpires ||
-        Date.now() >
-        Number(user.pendingEmailExpires) ||
-        hashCode(code) !==
-        user.pendingEmailCodeHash
-      ) {
-        return res.status(400).json({
-          message:
-            "Invalid or expired verification code",
-        });
-      }
-
-      user.email = user.pendingEmail;
-      user.emailVerified = true;
-
-      delete user.pendingEmail;
-      delete user.pendingEmailCodeHash;
-      delete user.pendingEmailExpires;
-
-      saveUsers(users);
-
-      const token =
-        createAuthToken(user);
-
-      res.json({
+    if (!user || !user.pendingEmail) {
+      return res.status(400).json({
         message:
-          "Email verified successfully",
-        token,
-        username: user.username,
-        role: user.role,
-        userId: user.id,
-        email: user.email,
-        emailVerified: true,
-        expiresIn: AUTH_TOKEN_EXPIRES_IN,
-      });
-    } catch (error) {
-      console.error(
-        "Verify setup email error:",
-        error.message
-      );
-
-      res.status(400).json({
-        message:
-          "Verification session expired. Please log in again.",
+          "Invalid or expired verification code",
       });
     }
+
+    // Retrieve the setup verification code.
+    const verification = await db.getVerificationCode(
+      user.id,
+      "setup"
+    );
+
+    if (
+      !verification ||
+      !verification.expiresAt ||
+      Date.now() >
+        new Date(verification.expiresAt).getTime() ||
+      hashCode(code) !== verification.codeHash
+    ) {
+      return res.status(400).json({
+        message:
+          "Invalid or expired verification code",
+      });
+    }
+
+    // Verify email, update account and delete code atomically.
+    const updatedUser = await db.completeEmailSetup(user.id);
+
+    const token = createAuthToken(updatedUser);
+
+    res.json({
+      message: "Email verified successfully",
+      token,
+      username: updatedUser.username,
+      role: updatedUser.role,
+      userId: updatedUser.id,
+      email: updatedUser.email,
+      emailVerified: true,
+      expiresIn: AUTH_TOKEN_EXPIRES_IN,
+    });
+  } catch (error) {
+    console.error(
+      "Verify setup email error:",
+      error.message
+    );
+
+    res.status(400).json({
+      message:
+        "Verification session expired. Please log in again.",
+    });
   }
-);
+});
 
 app.post("/api/auth/forgot-password", async (req, res) => {
     const genericMessage =
@@ -1156,29 +1084,22 @@ app.post("/api/auth/forgot-password", async (req, res) => {
         });
       }
 
-      const users = getUsers();
+      const user = await db.getUserByEmail(email);
 
-      const user = users.find(
-        (item) =>
-          normalizeEmail(item.email) ===
-          email &&
-          item.emailVerified === true
-      );
-
-      if (!user) {
+      if (!user || user.emailVerified !== true) {
         return res.json({
           message: genericMessage,
         });
       }
 
       const code = createSixDigitCode();
-
-      user.passwordResetCodeHash =
-        hashCode(code);
-      user.passwordResetExpires =
-        Date.now() + CODE_TTL_MS;
-
-      saveUsers(users);
+      await db.setVerificationCode(
+        user.id,
+        "reset",
+        hashCode(code),
+        new Date(Date.now() + CODE_TTL_MS),
+        email
+      );
 
       try {
         await sendCodeEmail({
@@ -1231,24 +1152,17 @@ app.post("/api/auth/reset-password", async (req, res) => {
         });
       }
 
-      const users = getUsers();
+      const user = await db.getUserByEmail(email);
 
-      const user = users.find(
-        (item) =>
-          normalizeEmail(item.email) ===
-          email
-      );
+      const verification = user
+        ? await db.getVerificationCode(user.id, "reset")
+        : null;
 
       if (
-        !user ||
-        !user.passwordResetCodeHash ||
-        !user.passwordResetExpires ||
-        Date.now() >
-        Number(
-          user.passwordResetExpires
-        ) ||
-        hashCode(code) !==
-        user.passwordResetCodeHash
+        !verification ||
+        !verification.expiresAt ||
+        Date.now() > new Date(verification.expiresAt).getTime() ||
+        hashCode(code) !== verification.codeHash
       ) {
         return res.status(400).json({
           message:
@@ -1256,16 +1170,8 @@ app.post("/api/auth/reset-password", async (req, res) => {
         });
       }
 
-      user.password =
-        await bcrypt.hash(
-          newPassword,
-          10
-        );
-
-      delete user.passwordResetCodeHash;
-      delete user.passwordResetExpires;
-
-      saveUsers(users);
+      const passwordHash = await bcrypt.hash(newPassword, 10);
+      await db.resetUserPassword(user.id, passwordHash);
 
       res.json({
         message:
@@ -1285,9 +1191,9 @@ app.post("/api/auth/reset-password", async (req, res) => {
   }
 );
 
-app.get("/api/auth/me", authenticateToken, (req, res) => {
+app.get("/api/auth/me", authenticateToken, async (req, res) => {
     const user =
-      getUserById(req.user.userId);
+      await getUserById(req.user.userId);
 
     if (!user) {
       return res.status(401).json({
@@ -1329,13 +1235,8 @@ app.patch("/api/account/password", authenticateToken, async (req, res) => {
         });
       }
 
-      const users = getUsers();
-
-      const user = users.find(
-        (item) =>
-          String(item.id) ===
-          String(req.user.userId)
-      );
+      const user =
+        await db.getUserById(req.user.userId);
 
       if (!user) {
         return res.status(404).json({
@@ -1356,13 +1257,12 @@ app.patch("/api/account/password", authenticateToken, async (req, res) => {
         });
       }
 
-      user.password =
-        await bcrypt.hash(
-          newPassword,
-          10
-        );
+      const passwordHash =
+        await bcrypt.hash(newPassword, 10);
 
-      saveUsers(users);
+      await db.updateUser(user.id, {
+        password: passwordHash,
+      });
 
       res.json({
         message:
@@ -1387,13 +1287,8 @@ app.delete("/api/account", authenticateToken, async (req, res) => {
       const password =
         String(req.body.password || "");
 
-      const users = getUsers();
-
-      const user = users.find(
-        (item) =>
-          String(item.id) ===
-          String(req.user.userId)
-      );
+      const user =
+        await db.getUserById(req.user.userId);
 
       if (!user) {
         return res.status(404).json({
@@ -1414,14 +1309,12 @@ app.delete("/api/account", authenticateToken, async (req, res) => {
         });
       }
 
-      const allFiles = getFiles();
-
-      const ownedRecords =
-        allFiles.filter(
-          (record) =>
-            String(record.ownerId) ===
-            String(user.id)
-        );
+      const allFiles = await getFiles();
+      const ownedRecords = allFiles.filter(
+        (record) =>
+          String(record.ownerId) ===
+          String(user.id)
+      );
 
       for (const record of ownedRecords) {
         await deleteRecordBlobs(record, {
@@ -1429,21 +1322,7 @@ app.delete("/api/account", authenticateToken, async (req, res) => {
         });
       }
 
-      saveFiles(
-        allFiles.filter(
-          (record) =>
-            String(record.ownerId) !==
-            String(user.id)
-        )
-      );
-
-      saveUsers(
-        users.filter(
-          (item) =>
-            String(item.id) !==
-            String(user.id)
-        )
-      );
+      await db.deleteUserAndOwnedRecords(user.id);
 
       res.json({
         message:
@@ -1525,7 +1404,7 @@ app.post("/api/upload", authenticateToken, upload.single("file"), async (req, re
       });
     }
 
-    const files = getFiles();
+    const files = await getFiles();
 
     const userFiles = files.filter(
       (file) =>
@@ -1540,7 +1419,7 @@ app.post("/api/upload", authenticateToken, upload.single("file"), async (req, re
     );
 
     const quotaBytes =
-      10 * 1024 * 1024 * 1024;
+      5 * 1024 * 1024 * 1024;
 
     const incomingFileSize =
       req.file.size;
@@ -1661,8 +1540,12 @@ app.post("/api/upload", authenticateToken, upload.single("file"), async (req, re
         new Date().toISOString(),
     };
 
-    files.push(fileRecord);
-    saveFiles(files);
+    try {
+      await db.createFileRecord(fileRecord);
+    } catch (error) {
+      await blobClient.deleteIfExists();
+      throw error;
+    }
 
     res.json({
       message:
@@ -1753,7 +1636,7 @@ app.post("/api/upload-folder", authenticateToken, upload.array("files", MAX_FOLD
         });
       }
 
-      const files = getFiles();
+      const files = await getFiles();
 
       const userFiles =
         files.filter(
@@ -1771,7 +1654,7 @@ app.post("/api/upload-folder", authenticateToken, upload.array("files", MAX_FOLD
         );
 
       const quotaBytes =
-        10 * 1024 * 1024 * 1024;
+        5 * 1024 * 1024 * 1024;
 
       if (
         usedBytes + incomingBytes >
@@ -1935,8 +1818,7 @@ app.post("/api/upload-folder", authenticateToken, upload.array("files", MAX_FOLD
         children,
       };
 
-      files.push(folderRecord);
-      saveFiles(files);
+      await db.createFolderRecord(folderRecord);
 
       res.json({
         message:
@@ -1984,7 +1866,7 @@ app.get("/api/files", authenticateToken, async (req, res) => {
         .toLowerCase()
         .trim();
 
-      const files = getFiles();
+      const files = await getFiles();
 
       let visibleFiles;
 
@@ -2056,8 +1938,8 @@ app.get("/api/files/public", authenticateToken, async (req, res) => {
         .toLowerCase()
         .trim();
 
-      const files = getFiles();
-      const users = getUsers();
+      const files = await getFiles();
+      const users = await getUsers();
 
       const publicFiles = files.filter(
         (file) =>
@@ -2127,7 +2009,7 @@ app.get("/api/files/public", authenticateToken, async (req, res) => {
 
 app.get("/api/storage/usage", authenticateToken, async (req, res) => {
     try {
-      const files = getFiles();
+      const files = await getFiles();
 
       const currentUserId = String(req.user.userId);
       const currentUsername = String(
@@ -2234,7 +2116,7 @@ app.get("/api/storage/usage", authenticateToken, async (req, res) => {
         0
       );
 
-      const quotaBytes = 10 * 1024 * 1024 * 1024;
+      const quotaBytes = 5 * 1024 * 1024 * 1024;
 
       const remainingBytes = Math.max(
         quotaBytes - usedBytes,
@@ -2285,7 +2167,7 @@ app.get("/api/storage/usage", authenticateToken, async (req, res) => {
 app.get("/api/files/:id/download", authenticateToken, async (req, res) => {
     try {
       const record =
-        findFileRecord(req.params.id);
+        await findFileRecord(req.params.id);
 
       if (!record) {
         return res.status(404).json({
@@ -2366,7 +2248,7 @@ app.get("/api/files/:id/download", authenticateToken, async (req, res) => {
 app.get("/api/folders/:id", authenticateToken, async (req, res) => {
     try {
       const record =
-        findFileRecord(req.params.id);
+        await findFileRecord(req.params.id);
 
       if (
         !record ||
@@ -2392,6 +2274,7 @@ app.get("/api/folders/:id", authenticateToken, async (req, res) => {
       res.json({
         id: record.id,
         name: record.originalName,
+        ownerId: record.ownerId,
         size: record.size,
         visibility: record.visibility,
         tier: record.tier,
@@ -2424,10 +2307,150 @@ app.get("/api/folders/:id", authenticateToken, async (req, res) => {
   }
 );
 
+app.get("/api/folders/:id/items/:itemId/preview", authenticateToken, async (req, res) => {
+    try {
+      const record =
+        await findFileRecord(req.params.id);
+
+      if (
+        !record ||
+        record.type !== "folder"
+      ) {
+        return res.status(404).json({
+          message: "Folder not found",
+        });
+      }
+
+      if (!canAccessRecord(record, req.user)) {
+        return res.status(403).json({
+          message:
+            "You do not have permission to preview this folder item",
+        });
+      }
+
+      const child =
+        (record.children || []).find(
+          (item) =>
+            String(item.id) ===
+            String(req.params.itemId)
+        );
+
+      if (!child) {
+        return res.status(404).json({
+          message: "Folder item not found",
+        });
+      }
+
+      const blobClient =
+        containerClient.getBlobClient(
+          child.blobName
+        );
+      const download =
+        await blobClient.download();
+
+      res.setHeader(
+        "Content-Type",
+        download.contentType ||
+        child.contentType ||
+        "application/octet-stream"
+      );
+      res.setHeader(
+        "Content-Disposition",
+        "inline"
+      );
+
+      download.readableStreamBody.pipe(res);
+    } catch (error) {
+      console.error(
+        "Folder item preview error:",
+        error.message
+      );
+
+      if (!res.headersSent) {
+        res.status(500).json({
+          message: "Failed to preview folder item",
+        });
+      }
+    }
+  }
+);
+
+app.delete("/api/folders/:id/items/:itemId", authenticateToken, async (req, res) => {
+    try {
+      const record =
+        await findFileRecord(req.params.id);
+
+      if (
+        !record ||
+        record.type !== "folder"
+      ) {
+        return res.status(404).json({
+          message: "Folder not found",
+        });
+      }
+
+      const isOwner =
+        String(record.ownerId) ===
+        String(req.user.userId);
+      const isAdmin =
+        req.user.role === "admin";
+
+      if (!isOwner && !isAdmin) {
+        return res.status(403).json({
+          message:
+            "You do not have permission to delete files from this folder",
+        });
+      }
+
+      const child =
+        (record.children || []).find(
+          (item) =>
+            String(item.id) ===
+            String(req.params.itemId)
+        );
+
+      if (!child) {
+        return res.status(404).json({
+          message: "Folder item not found",
+        });
+      }
+
+      await containerClient
+        .getBlobClient(child.blobName)
+        .deleteIfExists();
+
+      const deleted =
+        await db.deleteFolderItemRecord(
+          record.id,
+          child.id
+        );
+
+      if (!deleted) {
+        return res.status(404).json({
+          message: "Folder item not found",
+        });
+      }
+
+      res.json({
+        message: "Folder file deleted successfully",
+      });
+    } catch (error) {
+      console.error(
+        "Folder item delete error:",
+        error.message
+      );
+
+      res.status(500).json({
+        message: "Could not delete folder item",
+      });
+    }
+  }
+);
+
 app.get("/api/folders/:id/items/:itemId/download", authenticateToken, async (req, res) => {
     try {
       const record =
-        findFileRecord(req.params.id);
+        await findFileRecord(req.params.id);
 
       if (
         !record ||
@@ -2512,7 +2535,7 @@ app.get("/api/folders/:id/items/:itemId/download", authenticateToken, async (req
 app.get("/api/files/:id/preview", authenticateToken, async (req, res) => {
     try {
       const file =
-        findFileRecord(req.params.id);
+        await findFileRecord(req.params.id);
 
       if (!file) {
         return res.status(404).json({
@@ -2602,7 +2625,7 @@ app.get("/api/files/:id/preview", authenticateToken, async (req, res) => {
 app.patch("/api/files/:id/tier", authenticateToken, async (req, res) => {
     try {
       const record =
-        findFileRecord(req.params.id);
+        await findFileRecord(req.params.id);
 
       if (!record) {
         return res.status(404).json({
@@ -2659,19 +2682,7 @@ app.patch("/api/files/:id/tier", authenticateToken, async (req, res) => {
         }
       }
 
-      const files = getFiles();
-
-      const updatedFiles =
-        files.map((item) =>
-          item.id === record.id
-            ? {
-              ...item,
-              tier,
-            }
-            : item
-        );
-
-      saveFiles(updatedFiles);
+      await db.updateFileRecord(record.id, { tier });
 
       res.json({
         message:
@@ -2698,12 +2709,7 @@ app.patch("/api/files/:id/tier", authenticateToken, async (req, res) => {
 
 app.patch("/api/files/:id/rename", authenticateToken, async (req, res) => {
     try {
-      const files = getFiles();
-
-      const file = files.find(
-        (item) =>
-          item.id === req.params.id
-      );
+      const file = await findFileRecord(req.params.id);
 
       if (!file) {
         return res.status(404).json({
@@ -2743,19 +2749,9 @@ app.patch("/api/files/:id/rename", authenticateToken, async (req, res) => {
         });
       }
 
-      const updatedFiles =
-        files.map((item) => {
-          if (item.id === file.id) {
-            return {
-              ...item,
-              originalName: newName,
-            };
-          }
-
-          return item;
-        });
-
-      saveFiles(updatedFiles);
+      await db.updateFileRecord(file.id, {
+        originalName: newName,
+      });
 
       res.json({
         message:
@@ -2782,12 +2778,7 @@ app.patch("/api/files/:id/rename", authenticateToken, async (req, res) => {
 
 app.patch("/api/files/:id/metadata", authenticateToken, async (req, res) => {
     try {
-      const files = getFiles();
-
-      const file = files.find(
-        (item) =>
-          item.id === req.params.id
-      );
+      const file = await findFileRecord(req.params.id);
 
       if (!file) {
         return res.status(404).json({
@@ -2835,32 +2826,12 @@ app.patch("/api/files/:id/metadata", authenticateToken, async (req, res) => {
         });
       }
 
-      const updatedFiles =
-        files.map((item) => {
-          if (item.id === file.id) {
-            return {
-              ...item,
-              description:
-                description !==
-                  undefined
-                  ? String(
-                    description
-                  ).trim()
-                  : item.description ||
-                  "",
-              category:
-                category !==
-                  undefined
-                  ? category
-                  : item.category ||
-                  "General",
-            };
-          }
-
-          return item;
-        });
-
-      saveFiles(updatedFiles);
+      await db.updateFileRecord(file.id, {
+        ...(description !== undefined
+          ? { description: String(description).trim() }
+          : {}),
+        ...(category !== undefined ? { category } : {}),
+      });
 
       res.json({
         message:
@@ -2887,7 +2858,7 @@ app.patch("/api/files/:id/metadata", authenticateToken, async (req, res) => {
 app.delete("/api/files/:id", authenticateToken, async (req, res) => {
     try {
       const record =
-        findFileRecord(req.params.id);
+        await findFileRecord(req.params.id);
 
       if (!record) {
         return res.status(404).json({
@@ -2911,14 +2882,7 @@ app.delete("/api/files/:id", authenticateToken, async (req, res) => {
 
       await deleteRecordBlobs(record, { strict: true });
 
-      const files = getFiles();
-
-      saveFiles(
-        files.filter(
-          (item) =>
-            item.id !== record.id
-        )
-      );
+      await db.deleteFileRecord(record.id);
 
       res.json({
         message:
@@ -2946,7 +2910,7 @@ app.delete("/api/files/:id", authenticateToken, async (req, res) => {
 app.post("/api/files/:id/share", authenticateToken, async (req, res) => {
     try {
       const record =
-        findFileRecord(req.params.id);
+        await findFileRecord(req.params.id);
 
       if (!record) {
         return res.status(404).json({
@@ -3092,7 +3056,7 @@ app.get("/api/shared/folders/:id/download", async (req, res) => {
       }
 
       const record =
-        findFileRecord(req.params.id);
+        await findFileRecord(req.params.id);
 
       if (
         !record ||
@@ -3129,12 +3093,7 @@ app.get("/api/shared/folders/:id/download", async (req, res) => {
 
 app.patch("/api/files/:id/visibility", authenticateToken, async (req, res) => {
     try {
-      const files = getFiles();
-
-      const file = files.find(
-        (item) =>
-          item.id === req.params.id
-      );
+      const file = await findFileRecord(req.params.id);
 
       if (!file) {
         return res.status(404).json({
@@ -3170,19 +3129,7 @@ app.patch("/api/files/:id/visibility", authenticateToken, async (req, res) => {
         });
       }
 
-      const updatedFiles =
-        files.map((item) => {
-          if (item.id === file.id) {
-            return {
-              ...item,
-              visibility,
-            };
-          }
-
-          return item;
-        });
-
-      saveFiles(updatedFiles);
+      await db.updateFileRecord(file.id, { visibility });
 
       res.json({
         message:
@@ -3209,22 +3156,13 @@ app.patch("/api/files/:id/visibility", authenticateToken, async (req, res) => {
 
 app.patch("/api/files/:id/category", authenticateToken, async (req, res) => {
     try {
-      const files = getFiles();
+      const file = await findFileRecord(req.params.id);
 
-      const fileIndex =
-        files.findIndex(
-          (file) =>
-            file.id === req.params.id
-        );
-
-      if (fileIndex === -1) {
+      if (!file) {
         return res.status(404).json({
           message: "File not found",
         });
       }
-
-      const file =
-        files[fileIndex];
 
       const isOwner =
         String(file.ownerId) ===
@@ -3263,14 +3201,7 @@ app.patch("/api/files/:id/category", authenticateToken, async (req, res) => {
         });
       }
 
-      file.category = category;
-
-      file.metadata = {
-        ...(file.metadata || {}),
-        category,
-      };
-
-      saveFiles(files);
+      await db.updateFileRecord(file.id, { category });
 
       res.json({
         message:
@@ -3297,13 +3228,7 @@ app.patch("/api/files/:id/category", authenticateToken, async (req, res) => {
 
 app.patch("/api/admin/users/:id/role", authenticateToken, requireAdmin, async (req, res) => {
     try {
-      const users = getUsers();
-
-      const user = users.find(
-        (item) =>
-          String(item.id) ===
-          String(req.params.id)
-      );
+      const user = await db.getUserById(req.params.id);
 
       if (!user) {
         return res.status(404).json({
@@ -3335,22 +3260,7 @@ app.patch("/api/admin/users/:id/role", authenticateToken, requireAdmin, async (r
         });
       }
 
-      const updatedUsers =
-        users.map((item) => {
-          if (
-            String(item.id) ===
-            String(user.id)
-          ) {
-            return {
-              ...item,
-              role,
-            };
-          }
-
-          return item;
-        });
-
-      saveUsers(updatedUsers);
+      await db.updateUser(user.id, { role });
 
       res.json({
         message:
@@ -3377,13 +3287,7 @@ app.patch("/api/admin/users/:id/role", authenticateToken, requireAdmin, async (r
 
 app.delete("/api/admin/users/:id", authenticateToken, requireAdmin, async (req, res) => {
     try {
-      const users = getUsers();
-
-      const user = users.find(
-        (item) =>
-          String(item.id) ===
-          String(req.params.id)
-      );
+      const user = await db.getUserById(req.params.id);
 
       if (!user) {
         return res.status(404).json({
@@ -3401,8 +3305,7 @@ app.delete("/api/admin/users/:id", authenticateToken, requireAdmin, async (req, 
         });
       }
 
-      const allFiles =
-        getFiles();
+      const allFiles = await getFiles();
 
       const userFiles =
         allFiles.filter(
@@ -3417,27 +3320,7 @@ app.delete("/api/admin/users/:id", authenticateToken, requireAdmin, async (req, 
         });
       }
 
-      const remainingUsers =
-        users.filter(
-          (item) =>
-            String(item.id) !==
-            String(user.id)
-        );
-
-      const remainingFiles =
-        allFiles.filter(
-          (file) =>
-            String(file.ownerId) !==
-            String(user.id)
-        );
-
-      saveUsers(
-        remainingUsers
-      );
-
-      saveFiles(
-        remainingFiles
-      );
+      await db.deleteUserAndOwnedRecords(user.id);
 
       res.json({
         message:
@@ -3463,8 +3346,8 @@ app.delete("/api/admin/users/:id", authenticateToken, requireAdmin, async (req, 
 
 app.get("/api/admin/overview", authenticateToken, requireAdmin, async (req, res) => {
     try {
-      const users = getUsers();
-      const files = getFiles();
+      const users = await getUsers();
+      const files = await getFiles();
 
       const totalUsers =
         users.length;
@@ -3525,8 +3408,8 @@ app.get("/api/admin/overview", authenticateToken, requireAdmin, async (req, res)
 
 app.get("/api/admin/users", authenticateToken, requireAdmin, async (req, res) => {
     try {
-      const users = getUsers();
-      const files = getFiles();
+      const users = await getUsers();
+      const files = await getFiles();
 
       const responseUsers =
         users.map((user) => {
@@ -3581,8 +3464,8 @@ app.get("/api/admin/users", authenticateToken, requireAdmin, async (req, res) =>
 
 app.get("/api/admin/files", authenticateToken, requireAdmin, async (req, res) => {
     try {
-      const files = getFiles();
-      const users = getUsers();
+      const files = await getFiles();
+      const users = await getUsers();
 
       const responseFiles =
         files.map((file) => {

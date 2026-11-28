@@ -1,4 +1,32 @@
+# Dependencies
 node_modules/
+
+# Environment variables and secrets
 .env
+.env.*
+!.env.example
+
+# Build output
+dist/
+build/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+
+# Local database backups
+*.backup.json
+
+# Local database files
+*.sqlite
+*.db
+
 users.json
 files.json

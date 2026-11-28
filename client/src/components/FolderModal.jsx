@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ConfirmModal from "./ConfirmModal";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -12,10 +13,19 @@ function formatBytes(bytes = 0) {
   return `${(bytes / Math.pow(1024, index)).toFixed(2)} ${units[index]}`;
 }
 
-function FolderModal({ folder, onClose, onMessage }) {
+function FolderModal({
+  folder,
+  onClose,
+  onMessage,
+  onPreview,
+  onRefresh,
+  isPreviewing = false,
+}) {
   const [details, setDetails] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!folder) return;
@@ -57,7 +67,7 @@ function FolderModal({ folder, onClose, onMessage }) {
   }, [folder]);
 
   useEffect(() => {
-    if (!folder) return;
+    if (!folder || isPreviewing) return;
 
     const previousOverflow = document.body.style.overflow;
 
@@ -75,7 +85,7 @@ function FolderModal({ folder, onClose, onMessage }) {
       document.removeEventListener("keydown", handleEscape, true);
       document.body.style.overflow = previousOverflow;
     };
-  }, [folder, onClose]);
+  }, [folder, onClose, isPreviewing]);
 
   if (!folder) return null;
 
@@ -109,6 +119,80 @@ function FolderModal({ folder, onClose, onMessage }) {
       onMessage?.(err.message || "Download failed.", "error");
     }
   };
+
+  const previewChild = (item) => {
+    onPreview?.({
+      ...item,
+      previewEndpoint:
+        `${API_URL}/api/folders/${folder.id}/items/${item.id}/preview`,
+      downloadEndpoint:
+        `${API_URL}/api/folders/${folder.id}/items/${item.id}/download`,
+    });
+  };
+
+  const deleteChild = async () => {
+    if (!pendingDelete) return;
+
+    try {
+      setDeleting(true);
+      const token = localStorage.getItem("token");
+      const response = await fetch(
+        `${API_URL}/api/folders/${folder.id}/items/${pendingDelete.id}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.message || "Could not delete file.");
+      }
+
+      setDetails((current) => {
+        if (!current) return current;
+
+        return {
+          ...current,
+          itemCount: Math.max(0, Number(current.itemCount || 0) - 1),
+          size: Math.max(
+            0,
+            Number(current.size || 0) -
+              Number(pendingDelete.size || 0)
+          ),
+          items: (current.items || []).filter(
+            (item) => item.id !== pendingDelete.id
+          ),
+        };
+      });
+      setPendingDelete(null);
+      onMessage?.(data.message || "Folder file deleted.", "success");
+
+      try {
+        await onRefresh?.();
+      } catch (refreshError) {
+        console.error(
+          "Could not refresh files after deletion:",
+          refreshError
+        );
+        onMessage?.(
+          "File was deleted, but the file list could not be refreshed.",
+          "error"
+        );
+      }
+    } catch (err) {
+      onMessage?.(err.message || "Could not delete file.", "error");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const canManage =
+    localStorage.getItem("role") === "admin" ||
+    String(details?.ownerId ?? folder.ownerId) ===
+      String(localStorage.getItem("userId"));
 
   return (
     <div
@@ -175,19 +259,47 @@ function FolderModal({ folder, onClose, onMessage }) {
                       {formatBytes(item.size)}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => downloadChild(item)}
-                    className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-                  >
-                    Download
-                  </button>
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => previewChild(item)}
+                      className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-950"
+                    >
+                      Preview
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadChild(item)}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      Download
+                    </button>
+                    {canManage && (
+                      <button
+                        type="button"
+                        onClick={() => setPendingDelete(item)}
+                        className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-400 dark:hover:bg-red-950/40"
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </div>
       </div>
+      <ConfirmModal
+        open={pendingDelete !== null}
+        title="Delete file"
+        message={`Are you sure you want to permanently delete "${pendingDelete?.relativePath || pendingDelete?.name}" from this folder?`}
+        onConfirm={deleteChild}
+        onCancel={() => {
+          if (!deleting) setPendingDelete(null);
+        }}
+        loading={deleting}
+      />
     </div>
   );
 }

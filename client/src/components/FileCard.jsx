@@ -105,6 +105,7 @@ function ActionButton({ onClick, title, children, variant = "default" }) {
 function FileCard({
   file,
   onDownload,
+  onPreview,
   onShare,
   onEdit,
   onDelete,
@@ -181,6 +182,12 @@ function FileCard({
           {isFolder && (
             <ActionButton onClick={() => onOpenFolder?.(file)} title="Open folder">
               <span>Open</span>
+            </ActionButton>
+          )}
+
+          {!isFolder && (
+            <ActionButton onClick={() => onPreview?.(file)} title="Preview file">
+              <span>Preview</span>
             </ActionButton>
           )}
 

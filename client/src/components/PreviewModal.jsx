@@ -76,7 +76,8 @@ function PreviewModal({ file, onClose }) {
                 const token = localStorage.getItem("token");
 
                 const response = await fetch(
-                    `${import.meta.env.VITE_API_URL}/api/files/${file.id}/preview`,
+                    file.previewEndpoint ||
+                        `${import.meta.env.VITE_API_URL}/api/files/${file.id}/preview`,
                     {
                         headers: {
                             Authorization: `Bearer ${token}`,
@@ -208,7 +209,8 @@ function PreviewModal({ file, onClose }) {
             const token = localStorage.getItem("token");
 
             const response = await fetch(
-                `${import.meta.env.VITE_API_URL}/api/files/${file.id}/download`,
+                file.downloadEndpoint ||
+                    `${import.meta.env.VITE_API_URL}/api/files/${file.id}/download`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`,
@@ -238,7 +240,7 @@ function PreviewModal({ file, onClose }) {
 
     return (
         <div
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-sm sm:p-5"
+            className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-sm sm:p-5"
             onMouseDown={(event) => {
                 if (event.target === event.currentTarget) {
                     onClose();
